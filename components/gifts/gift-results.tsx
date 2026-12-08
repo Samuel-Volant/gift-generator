@@ -10,7 +10,7 @@ import { GiftCardSkeleton } from "@/components/gifts/gift-card-skeleton";
 import { GiftFilters, isInSelectedRange } from "@/components/gifts/gift-filters";
 import { SuggestedHistory } from "@/components/gifts/suggested-history";
 import { DeletedGiftsDialog } from "@/components/gifts/deleted-gifts-dialog";
-import type { DeletedGift, DismissReason, GiftIdea, RefinementMode } from "@/types";
+import type { DeletedGift, GiftIdea, GiftRejectionFeedback, RefinementMode } from "@/types";
 
 interface GiftResultsProps {
   gifts: GiftIdea[];
@@ -26,7 +26,7 @@ interface GiftResultsProps {
   onGenerate: () => void;
   onRefine: (gift: GiftIdea, mode: RefinementMode) => void;
   onToggleFavorite: (id: string) => void;
-  onDismiss: (id: string, reason: DismissReason) => void;
+  onDismiss: (id: string, feedback: GiftRejectionFeedback) => void;
   onDismissNonFavorites: () => void;
   onRemoveSuggestedTitle: (title: string) => void;
   onRestoreDeletedGift: (id: string) => void;
@@ -68,7 +68,7 @@ export function GiftResults({
               <h2 id="gift-results-heading" className="flex items-center gap-2 text-xl font-semibold">
                 <Gift className="h-5 w-5" /> Des pistes à partir de votre portrait
               </h2>
-              {!hasPortrait && <p className="text-sm text-muted-foreground">Ajoutez au moins un intérêt ou un détail sur la personne.</p>}
+              {!hasPortrait && <p className="text-sm text-muted-foreground">Ajoutez un intérêt, un projet ou un exemple de cadeau qui a plu.</p>}
             </div>
             <Button onClick={onGenerate} disabled={!canGenerate || isLoading}>
               {isLoading ? <Loader2 className="animate-spin" /> : <Sparkles />}

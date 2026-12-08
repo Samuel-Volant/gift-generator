@@ -12,10 +12,14 @@ interface GiftFrameCardProps {
   budgetMax?: number;
   intention: Intention;
   budgetError: string | null;
+  giftDate?: string;
+  city?: string;
   onBudgetChange: (budget: Budget) => void;
   onBudgetMinChange: (value: number | undefined) => void;
   onBudgetMaxChange: (value: number | undefined) => void;
   onIntentionChange: (intention: Intention) => void;
+  onGiftDateChange: (value: string) => void;
+  onCityChange: (value: string) => void;
 }
 
 export function GiftFrameCard({
@@ -24,10 +28,14 @@ export function GiftFrameCard({
   budgetMax,
   intention,
   budgetError,
+  giftDate,
+  city,
   onBudgetChange,
   onBudgetMinChange,
   onBudgetMaxChange,
   onIntentionChange,
+  onGiftDateChange,
+  onCityChange,
 }: GiftFrameCardProps) {
   return (
     <Card className="md:col-span-2 lg:col-span-3">
@@ -127,6 +135,21 @@ export function GiftFrameCard({
             ))}
           </div>
         </div>
+        <details className="text-sm" open={giftDate || city ? true : undefined}>
+          <summary className="cursor-pointer">Date et lieu, si cela compte</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="gift-date">Date du cadeau</Label>
+              <Input id="gift-date" type="date" value={giftDate ?? ""}
+                onChange={(event) => onGiftDateChange(event.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="gift-city">Ville pour une activité</Label>
+              <Input id="gift-city" maxLength={80} value={city ?? ""} placeholder="Lyon, Paris…"
+                onChange={(event) => onCityChange(event.target.value)} />
+            </div>
+          </div>
+        </details>
       </CardContent>
     </Card>
   );

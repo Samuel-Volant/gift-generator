@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePersistedProfile } from "@/hooks/use-persisted-profile";
 import { validateBudgetRange } from "@/lib/prompts/helpers";
-import { MAX_REJECTIONS_SENT } from "@/lib/schemas/profile";
+import { getRecentGiftRejections } from "@/lib/schemas/profile";
 import { useToast } from "@/hooks/use-toast";
 import type { GiftIdea, Provider, RefinementMode } from "@/types";
 
@@ -22,7 +22,7 @@ export function useGiftGeneration(preferredProvider?: Provider) {
   const dateError = profile.giftDate && !/^\d{4}-\d{2}-\d{2}$/.test(profile.giftDate)
     ? "Vérifiez la date du cadeau." : null;
   const formError = budgetError || portraitError || dateError;
-  const hasPortrait = Boolean(profile.personalDetail?.trim() || profile.interets.length ||
+  const hasPortrait = Boolean(profile.appreciatedGifts?.length || profile.interets.length ||
     profile.projets.length || profile.plaintes.length || profile.momentDeVie.length ||
     profile.roleGroupe.length || profile.marquesTotem.length);
 
@@ -49,7 +49,7 @@ export function useGiftGeneration(preferredProvider?: Provider) {
           profile,
           preferredProvider,
           alreadySuggestedGiftTitles: search.suggested,
-          rejectedGifts: search.rejected.slice(0, MAX_REJECTIONS_SENT).map(({ title, reason }) => ({ title, reason })),
+          rejectedGifts: getRecentGiftRejections(search.rejected),
           favoriteTitles: search.gifts.filter(({ id }) => search.favorites.includes(id)).slice(0, 5).map(({ title }) => title),
           refinement: refinement && { mode: refinement.mode, title: refinement.gift.title, priceMin: refinement.gift.price.min },
         }),

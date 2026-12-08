@@ -43,7 +43,7 @@ export default function GiftGeniusPage() {
             <p className="text-muted-foreground">Vous connaissez la personne. Décrivez ses goûts, ses habitudes et les détails qui comptent pour elle. GiftGenius s’appuie sur vos observations pour vous aider à choisir.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 auto-rows-auto">
-            <PortraitDetailsCard profile={profile} savedOccasions={generation.savedOccasions}
+            <PortraitDetailsCard key={generation.recipientId} profile={profile} savedOccasions={generation.savedOccasions}
               onChange={(fields) => setProfile((previous) => ({ ...previous, ...fields }))} />
             <IdentityCard
               age={profile.age}
@@ -101,10 +101,14 @@ export default function GiftGeniusPage() {
               budgetMax={profile.budgetMax}
               intention={profile.intention}
               budgetError={budgetError}
+              giftDate={profile.giftDate}
+              city={profile.city}
               onBudgetChange={(budget) => setProfile((p) => ({ ...p, budget }))}
               onBudgetMinChange={(budgetMin) => setProfile((p) => ({ ...p, budgetMin }))}
               onBudgetMaxChange={(budgetMax) => setProfile((p) => ({ ...p, budgetMax }))}
               onIntentionChange={(intention) => setProfile((p) => ({ ...p, intention }))}
+              onGiftDateChange={(giftDate) => setProfile((p) => ({ ...p, giftDate }))}
+              onCityChange={(city) => setProfile((p) => ({ ...p, city }))}
             />
           </div>
           <GiftResults
@@ -120,7 +124,7 @@ export default function GiftGeniusPage() {
             onRefine={(gift, mode) => generation.generate({ gift, mode })}
             error={generation.error}
             onRetry={generation.retry}
-            onDismiss={(id, reason) => generation.dismissGifts([id], reason)}
+            onDismiss={(id, feedback) => generation.dismissGifts([id], feedback)}
             onDismissNonFavorites={() => generation.dismissGifts(visibleGifts.filter(({ id }) => !favorites.includes(id)).map(({ id }) => id))}
             onRemoveSuggestedTitle={generation.removeSuggestedTitle}
             onRestoreDeletedGift={generation.restoreGift}

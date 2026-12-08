@@ -1,5 +1,9 @@
 # AGENTS
 
+## Publication des modifications
+
+Après chaque modification terminée dans ce dépôt, créez un commit et poussez-le vers la branche distante correspondante, sauf instruction contraire de l’utilisateur.
+
 ## Agent skills
 
 ### Issue tracker

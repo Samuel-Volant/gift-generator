@@ -53,6 +53,7 @@ export function DeletedGiftsDialog({ gifts, onRestore }: DeletedGiftsDialogProps
                   <div className="flex-1 min-w-0">
                     <span className="text-sm text-pretty break-words block">{gift.title}</span>
                     <span className="text-xs text-muted-foreground">{gift.reason ? DISMISS_LABELS[gift.reason] : gift.category}</span>
+                    {gift.comment && <p className="mt-1 break-words text-sm text-muted-foreground">{gift.comment}</p>}
                   </div>
                 </div>
                 <Button

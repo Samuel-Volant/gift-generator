@@ -32,6 +32,11 @@ export interface Tag {
   label: string
 }
 
+export interface AppreciatedGift {
+  title: string
+  why?: string
+}
+
 export interface UserProfile {
   /** Future auth — nullable pour prepa comptes (issue #17) */
   userId?: string
@@ -42,8 +47,7 @@ export interface UserProfile {
   occasion?: string
   city?: string
   giftDate?: string
-  personalDetail?: string
-  alreadyOwns?: string
+  appreciatedGifts?: AppreciatedGift[]
 
   // Psychologie (Sliders 1-5 discrèts)
   // 1 = très left, 2 = plutôt left, 3 = équilibré, 4 = plutôt right, 5 = très right
@@ -85,16 +89,20 @@ export const DISMISS_LABELS: Record<DismissReason, string> = {
   already_owned: "Déjà possédé",
   too_expensive: "Trop cher",
   too_generic: "Trop générique",
-  not_a_fit: "Ne lui ressemble pas",
+  not_a_fit: "Pas à son goût",
+}
+
+export interface GiftRejectionFeedback {
+  reason?: DismissReason
+  comment?: string
 }
 
 export const REFINEMENT_MODES = ["cheaper", "bookable"] as const
 export type RefinementMode = (typeof REFINEMENT_MODES)[number]
 
 /** Carte supprimée par l'utilisateur — persiste en localStorage (#26). */
-export interface DeletedGift extends GiftIdea {
+export interface DeletedGift extends GiftIdea, GiftRejectionFeedback {
   dismissedAt: number
-  reason?: DismissReason
 }
 
 export interface SavedProfile {

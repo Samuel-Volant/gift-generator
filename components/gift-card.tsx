@@ -1,11 +1,14 @@
 "use client";
 
+import { useId, useState } from "react";
 import { ExternalLink, Heart, X } from "lucide-react";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DISMISS_LABELS, DISMISS_REASONS, type DismissReason, type GiftIdea, type RefinementMode } from "@/types";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DISMISS_LABELS, DISMISS_REASONS, type DismissReason, type GiftIdea, type GiftRejectionFeedback, type RefinementMode } from "@/types";
+import { MAX_REJECTION_COMMENT } from "@/lib/schemas/profile";
 import { GIFT_TYPE_LABELS } from "@/lib/validate-gifts";
 
 const euros = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 2, minimumFractionDigits: 0 });
@@ -14,12 +17,15 @@ interface GiftCardProps {
   gift: GiftIdea;
   isFavorite: boolean;
   onToggleFavorite: (giftId: string) => void;
-  onDismiss: (giftId: string, reason: DismissReason) => void;
+  onDismiss: (giftId: string, feedback: GiftRejectionFeedback) => void;
   onRefine: (gift: GiftIdea, mode: RefinementMode) => void;
   canGenerate: boolean;
 }
 
 export function GiftCard({ gift, isFavorite, onToggleFavorite, onDismiss, onRefine, canGenerate }: GiftCardProps) {
+  const [selectedReason, setReason] = useState<DismissReason>();
+  const [comment, setComment] = useState("");
+  const commentId = useId();
   const { min, max } = gift.price;
   const price = min === max ? euros.format(max) : `${euros.format(min)} à ${euros.format(max)}`;
 
@@ -34,22 +40,42 @@ export function GiftCard({ gift, isFavorite, onToggleFavorite, onDismiss, onRefi
               aria-pressed={isFavorite} aria-label="Garder cette idée">
               <Heart className={isFavorite ? "fill-primary text-primary" : "text-muted-foreground"} />
             </Button>
-            <Dialog>
+            <Dialog onOpenChange={(open) => {
+              if (!open) {
+                setReason(undefined);
+                setComment("");
+              }
+            }}>
               <DialogTrigger asChild>
                 <Button size="icon" variant="ghost" aria-label="Écarter cette idée"><X /></Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>Pourquoi écarter cette idée ?</DialogTitle>
-                  <DialogDescription>Votre retour guide les prochaines idées pour cette recherche.</DialogDescription>
+                  <DialogDescription>Une précision sur « {gift.title} » peut guider les prochaines idées.</DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {DISMISS_REASONS.map((reason) => (
-                    <DialogClose key={reason} asChild>
-                      <Button variant="outline" onClick={() => onDismiss(gift.id, reason)}>{DISMISS_LABELS[reason]}</Button>
-                    </DialogClose>
+                    <Button key={reason} variant="outline" aria-pressed={reason === selectedReason}
+                      onClick={() => setReason(reason === selectedReason ? undefined : reason)}>
+                      {DISMISS_LABELS[reason]}
+                    </Button>
                   ))}
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor={commentId}>Qu’est-ce qui ne collerait pas pour cette personne ? (facultatif)</Label>
+                  <textarea id={commentId} className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-ring"
+                    maxLength={MAX_REJECTION_COMMENT} value={comment} onChange={(event) => setComment(event.target.value)}
+                    placeholder="Elle aime les ateliers, mais préfère y aller accompagnée." />
+                </div>
+                <DialogFooter>
+                  <DialogClose asChild><Button variant="outline">Annuler</Button></DialogClose>
+                  <DialogClose asChild>
+                    <Button onClick={() => onDismiss(gift.id, { reason: selectedReason, comment: comment.trim() || undefined })}>
+                      Écarter cette idée
+                    </Button>
+                  </DialogClose>
+                </DialogFooter>
               </DialogContent>
             </Dialog>
           </div>

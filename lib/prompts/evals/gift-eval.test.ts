@@ -132,8 +132,8 @@ const deadline = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).
 const smokeProfile: UserProfile = {
   ...DEFAULT_PROFILE,
   relation: "ami", occasion: "Anniversaire", city: "Lyon", budgetMax: 25,
-  personalDetail: "Prépare des pique-niques pour ses randonnées et cuisine déjà très bien.",
-  alreadyOwns: "Un thermos et des couverts pliants",
+  projets: [{ id: "pique-niques", label: "Préparer des pique-niques de randonnée" }],
+  appreciatedGifts: [{ title: "Couverts pliants", why: "Il a apprécié de gagner de la place dans son sac." }],
   interets: [{ id: "cuisine", label: "Cuisine", level: "expert" }, { id: "rando", label: "Randonnée", level: "casual" }],
   blacklist: [{ id: "alcool", label: "Alcool" }],
 };
@@ -200,7 +200,7 @@ describe.skipIf(!enabled)("Évaluation sur des générations réelles", () => {
     const result = await requestGifts(GiftGenerationRequestSchema.parse({
       profile: smokeProfile,
       alreadySuggestedGiftTitles: first.ideas.map(({ title }) => title),
-      rejectedGifts: [{ title: first.ideas[0].title, reason: "already_owned" }],
+      rejectedGifts: [{ title: first.ideas[0].title, reason: "already_owned", comment: "Il possède déjà un équipement pour le même usage." }],
     }));
     console.info(JSON.stringify({ scenario: "relance après rejet", ...result }));
   }, 65_000);

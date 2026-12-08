@@ -13,7 +13,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { buildGiftUserMessage, GIFT_SYSTEM_PROMPT } from "@/lib/prompts/gift-generation";
-import { MAX_REJECTIONS_SENT } from "@/lib/schemas/profile";
+import { getRecentGiftRejections } from "@/lib/schemas/profile";
 import type { UserProfile, DeletedGift } from "@/types";
 
 interface PromptPreviewProps {
@@ -29,7 +29,7 @@ export function PromptPreview({ profile, alreadySuggestedTitles, deletedGifts = 
   const systemPrompt = GIFT_SYSTEM_PROMPT;
   const userMessage = buildGiftUserMessage({
     profile, alreadySuggestedGiftTitles: alreadySuggestedTitles, favoriteTitles,
-    rejectedGifts: deletedGifts.slice(0, MAX_REJECTIONS_SENT).map(({ title, reason }) => ({ title, reason })),
+    rejectedGifts: getRecentGiftRejections(deletedGifts),
   });
 
   const fullPrompt = `=== SYSTEM ===\n${systemPrompt}\n\n=== USER ===\n${userMessage}`;

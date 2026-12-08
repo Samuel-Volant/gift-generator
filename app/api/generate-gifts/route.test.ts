@@ -68,12 +68,26 @@ describe("POST /api/generate-gifts", () => {
     vi.stubGlobal("fetch", fetch);
     const response = await post({
       profile,
-      rejectedGifts: [{ title: "Ancienne idée", reason: "already_owned" }],
+      rejectedGifts: [{ title: "Ancienne idée", reason: "already_owned", comment: "Elle a déjà un modèle pliable." }],
       refinement: { mode: "cheaper", title: "Grande boîte étanche", priceMin: 10 },
     });
     expect(response.status).toBe(200);
     expect((await response.json()).gift_ideas).toMatchObject([{ title: "Kit bricolé" }]);
     expect(fetch.mock.calls[0][1].body).toContain("Déjà possédé");
+    expect(fetch.mock.calls[0][1].body).toContain("Elle a déjà un modèle pliable.");
+  });
+
+  it("utilise le détail d’un cadeau apprécié et écarte sa répétition exacte", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "");
+    const fetch = vi.fn().mockResolvedValueOnce(groq([candidate, { ...candidate, title: "Trousse à épices nomade" }]))
+      .mockResolvedValueOnce(groq([]));
+    vi.stubGlobal("fetch", fetch);
+    const response = await post({
+      profile: { ...profile, appreciatedGifts: [{ title: "Un sac à collation lavable", why: "Elle le prend pour les sorties à la journée." }] },
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).gift_ideas).toMatchObject([{ title: "Trousse à épices nomade" }]);
+    expect(fetch.mock.calls[0][1].body).toContain("Elle le prend pour les sorties à la journée.");
   });
 
   it("indique une indisponibilité sans renvoyer les détails du fournisseur", async () => {

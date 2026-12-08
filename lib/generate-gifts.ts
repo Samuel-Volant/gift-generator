@@ -14,6 +14,7 @@ export async function generateGiftIdeas(input: GiftGenerationRequest, signal: Ab
   const excludedTitles = [
     ...input.alreadySuggestedGiftTitles,
     ...input.rejectedGifts.map(({ title }) => title),
+    ...(input.profile.appreciatedGifts ?? []).map(({ title }) => title),
     ...(input.refinement ? [input.refinement.title] : []),
   ];
   const ceiling = input.refinement?.mode === "cheaper"

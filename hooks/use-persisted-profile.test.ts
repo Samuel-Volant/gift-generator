@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { usePersistedProfile } from "./use-persisted-profile";
 import { DEFAULT_PROFILE } from "@/lib/default-profile";
+import { getRecentGiftRejections } from "@/lib/schemas/profile";
 import type { GiftIdea } from "@/types";
 
 const gift: GiftIdea = {
@@ -36,17 +37,21 @@ describe("Recherches par destinataire et occasion", () => {
   });
 
   it("archive et restaure une carte avec son motif et son favori", () => {
-    const { result } = renderHook(() => usePersistedProfile());
+    const { result, unmount } = renderHook(() => usePersistedProfile());
     act(() => result.current.appendGifts(result.current.scope, [gift]));
     act(() => result.current.toggleFavorite(gift.id));
-    act(() => result.current.dismissGifts([gift.id], "too_generic"));
+    act(() => result.current.dismissGifts([gift.id], { reason: "too_generic", comment: "Elle voyage sans bagage en soute." }));
     expect(result.current.search.gifts).toEqual([]);
-    expect(result.current.search.rejected).toMatchObject([{ id: "g1", reason: "too_generic" }]);
+    unmount();
 
-    act(() => result.current.restoreGift(gift.id));
-    expect(result.current.search.rejected).toEqual([]);
-    expect(result.current.search.gifts).toEqual([gift]);
-    expect(result.current.search.favorites).toEqual([gift.id]);
+    const reopened = renderHook(() => usePersistedProfile()).result;
+    expect(getRecentGiftRejections(reopened.current.search.rejected)).toEqual([
+      { title: gift.title, reason: "too_generic", comment: "Elle voyage sans bagage en soute." },
+    ]);
+    act(() => reopened.current.restoreGift(gift.id));
+    expect(reopened.current.search.rejected).toEqual([]);
+    expect(reopened.current.search.gifts).toEqual([gift]);
+    expect(reopened.current.search.favorites).toEqual([gift.id]);
   });
 
   it("retrouve les recherches d’un destinataire après avoir rechargé un autre portrait au budget invalide", () => {

@@ -7,7 +7,7 @@ import { DeletedGiftStorageSchema, MAX_SUGGESTED_TITLES, UserProfileDraftSchema 
 import { GiftIdeaStorageSchema, normalizeGiftText } from "@/lib/validate-gifts";
 import { dedupeAndLimitTitles } from "@/lib/storage";
 import { mergeGiftResults } from "@/lib/gift-ordering";
-import type { DeletedGift, DismissReason, GiftIdea, SavedProfile, UserProfile } from "@/types";
+import type { DeletedGift, GiftIdea, GiftRejectionFeedback, SavedProfile, UserProfile } from "@/types";
 
 const SearchSchema = z.object({
   occasionLabel: z.string().optional(),
@@ -105,11 +105,11 @@ export function usePersistedProfile() {
     }));
   }
 
-  function dismissGifts(ids: string[], reason?: DismissReason) {
+  function dismissGifts(ids: string[], feedback?: GiftRejectionFeedback) {
     const dismissedAt = Date.now();
     updateSearch(scope, (prev) => {
       const rejected: DeletedGift[] = prev.gifts.filter(({ id }) => ids.includes(id))
-        .map((gift) => ({ ...gift, dismissedAt, reason }));
+        .map((gift) => ({ ...gift, dismissedAt, ...feedback }));
       return {
         ...prev,
         gifts: prev.gifts.filter(({ id }) => !ids.includes(id)),
