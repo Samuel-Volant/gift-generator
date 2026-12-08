@@ -6,6 +6,7 @@ import {
   loadSavedProfiles,
   addSavedProfile,
   deleteSavedProfile,
+  updateSavedProfile,
 } from "@/lib/saved-profiles";
 
 export function useSavedProfiles() {
@@ -48,7 +49,11 @@ export function useSavedProfiles() {
   );
 
   const deleteProfile = useCallback((id: string) => {
-    setSavedProfiles((prev) => deleteSavedProfile(prev, id));
+    setSavedProfiles(deleteSavedProfile(loadSavedProfiles(), id));
+  }, []);
+
+  const updateProfile = useCallback((id: string, profile: UserProfile) => {
+    setSavedProfiles(updateSavedProfile(loadSavedProfiles(), id, { profile }));
   }, []);
 
   const isNameTaken = useCallback(
@@ -64,9 +69,10 @@ export function useSavedProfiles() {
       saveProfile,
       loadProfile,
       deleteProfile,
+      updateProfile,
       isNameTaken,
       isHydrated,
     }),
-    [savedProfiles, saveProfile, loadProfile, deleteProfile, isNameTaken, isHydrated],
+    [savedProfiles, saveProfile, loadProfile, deleteProfile, updateProfile, isNameTaken, isHydrated],
   );
 }

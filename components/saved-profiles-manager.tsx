@@ -5,6 +5,7 @@ import { Bookmark, BookmarkCheck, Trash2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -22,21 +23,38 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useSavedProfiles } from "@/hooks/use-saved-profiles";
-import type { UserProfile } from "@/types";
+import { UserProfileSchema } from "@/lib/schemas/profile";
+import { MAX_SAVED_PROFILES } from "@/lib/saved-profiles";
+import type { SavedProfile, UserProfile } from "@/types";
 
 interface SavedProfilesManagerProps {
   currentProfile: UserProfile;
-  onLoadProfile: (profile: UserProfile) => void;
+  recipientId: string;
+  onLoadProfile: (profile: SavedProfile) => void;
+  onSaveProfile: (id: string, name: string) => void;
+  onDeleteProfile: (id: string) => void;
 }
 
-export function SavedProfilesManager({ currentProfile, onLoadProfile }: SavedProfilesManagerProps) {
-  const { savedProfiles, saveProfile, loadProfile, deleteProfile, isNameTaken } = useSavedProfiles();
+export function SavedProfilesManager({ currentProfile, recipientId, onLoadProfile, onSaveProfile, onDeleteProfile }: SavedProfilesManagerProps) {
+  const { savedProfiles, saveProfile, deleteProfile, updateProfile, isNameTaken } = useSavedProfiles();
+  const activeProfile = savedProfiles.find(({ id }) => id === recipientId);
   const [selectedId, setSelectedId] = useState<string>("");
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
   const [profileName, setProfileName] = useState("");
   const [saveError, setSaveError] = useState("");
+  const selectedProfile = savedProfiles.find(({ id }) => id === selectedId);
 
   const handleSave = () => {
+    const validated = UserProfileSchema.safeParse(currentProfile);
+    if (!validated.success) {
+      setSaveError("Corrigez les valeurs du portrait avant de l’enregistrer.");
+      return;
+    }
+    if (activeProfile) {
+      updateProfile(activeProfile.id, validated.data);
+      setIsSaveDialogOpen(false);
+      return;
+    }
     const name = profileName.trim();
     if (!name) {
       setSaveError("Le nom ne peut pas être vide");
@@ -46,8 +64,14 @@ export function SavedProfilesManager({ currentProfile, onLoadProfile }: SavedPro
       setSaveError("Ce nom est déjà utilisé");
       return;
     }
-    const result = saveProfile(name, currentProfile);
+    if (savedProfiles.length >= MAX_SAVED_PROFILES) {
+      setSaveError(`Vous pouvez enregistrer jusqu’à ${MAX_SAVED_PROFILES} portraits.`);
+      return;
+    }
+    const result = saveProfile(name, validated.data);
     if (result !== null) {
+      onSaveProfile(result, name);
+      setSelectedId(result);
       setIsSaveDialogOpen(false);
       setProfileName("");
       setSaveError("");
@@ -55,16 +79,13 @@ export function SavedProfilesManager({ currentProfile, onLoadProfile }: SavedPro
   };
 
   const handleLoad = () => {
-    if (!selectedId) return;
-    const profile = loadProfile(selectedId);
-    if (profile) {
-      onLoadProfile(profile);
-    }
+    if (selectedProfile) onLoadProfile(selectedProfile);
   };
 
   const handleDelete = () => {
     if (!selectedId) return;
     deleteProfile(selectedId);
+    onDeleteProfile(selectedId);
     setSelectedId("");
   };
 
@@ -74,17 +95,17 @@ export function SavedProfilesManager({ currentProfile, onLoadProfile }: SavedPro
         <DialogTrigger asChild>
           <Button variant="outline" size="sm" className="gap-1.5 bg-transparent" aria-label="Sauvegarder le profil">
             <Save className="h-4 w-4" />
-            <span className="hidden sm:inline">Sauver</span>
+            <span className="hidden sm:inline">Enregistrer</span>
           </Button>
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Sauvegarder le profil</DialogTitle>
+            <DialogTitle>{activeProfile ? `Mettre à jour le portrait de ${activeProfile.name}` : "Enregistrer le portrait"}</DialogTitle>
             <DialogDescription>
-              Donnez un nom à votre profil pour le retrouver plus tard.
+              {activeProfile ? "Les recherches et favoris associés resteront accessibles." : "Donnez un nom au portrait pour le retrouver plus tard."}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
+          {!activeProfile && <div className="space-y-2">
             <Label htmlFor="profile-name">Nom du profil</Label>
             <Input
               id="profile-name"
@@ -96,11 +117,12 @@ export function SavedProfilesManager({ currentProfile, onLoadProfile }: SavedPro
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSave();
               }}
-              placeholder="Ex: Mon profil cadeau"
+              maxLength={60}
+              placeholder="Ex. Camille"
               autoFocus
             />
-            {saveError && <p className="text-sm text-destructive">{saveError}</p>}
-          </div>
+          </div>}
+          {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsSaveDialogOpen(false)}>
               Annuler
@@ -138,16 +160,24 @@ export function SavedProfilesManager({ currentProfile, onLoadProfile }: SavedPro
             <span className="hidden sm:inline">Charger</span>
           </Button>
 
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 bg-transparent text-destructive hover:text-destructive"
-            disabled={!selectedId}
-            onClick={handleDelete}
-            aria-label="Supprimer le profil sélectionné"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="sm" className="text-destructive" disabled={!selectedProfile}
+                aria-label="Supprimer le portrait sélectionné">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Supprimer le portrait de {selectedProfile?.name} ?</DialogTitle>
+                <DialogDescription>Le portrait, ses recherches et les favoris associés seront supprimés de ce navigateur.</DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <DialogClose asChild><Button variant="outline">Annuler</Button></DialogClose>
+                <DialogClose asChild><Button variant="destructive" onClick={handleDelete}>Supprimer</Button></DialogClose>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </>
       )}
     </div>

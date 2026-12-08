@@ -21,8 +21,7 @@ interface InterestTagManagerProps {
     serieuxFun: number
     objetExperience: number
   }
-  selectedModel?: string
-  selectedProvider?: Provider
+  preferredProvider?: Provider
 }
 
 export function InterestTagManager({
@@ -30,8 +29,7 @@ export function InterestTagManager({
   onInterestsChange,
   defaultSuggestions = [],
   sliders,
-  selectedModel,
-  selectedProvider,
+  preferredProvider,
 }: InterestTagManagerProps) {
   const [aiSuggestions, setAiSuggestions] = useState<string[]>([])
   const [ignoredTags, setIgnoredTags] = useState<string[]>([])
@@ -56,7 +54,7 @@ export function InterestTagManager({
 
   const handleAddInterest = (label: string, level: InterestLevel = "casual") => {
     const trimmed = label.trim()
-    if (!trimmed) return
+    if (!trimmed || trimmed.length > 50 || interests.length >= 20) return
     if (isDuplicateLabel(interests, trimmed)) {
       setInputValue("")
       return
@@ -139,15 +137,14 @@ export function InterestTagManager({
         body: JSON.stringify({
           currentTags: interests,
           sliders: sliders,
-          ignoredTags: updatedIgnoredTags,
-          model: selectedModel,
-          provider: selectedProvider,
+          ignoredTags: updatedIgnoredTags.slice(-20),
+          preferredProvider,
         }),
       })
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}))
-        throw new Error(errorData.details || errorData.hint || "Erreur de génération")
+        throw new Error(errorData.error || "Erreur de génération")
       }
 
       const data = await response.json()
@@ -203,6 +200,8 @@ export function InterestTagManager({
 
       <div className="flex gap-2">
         <Input
+          maxLength={50}
+          disabled={interests.length >= 20}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -213,7 +212,7 @@ export function InterestTagManager({
           onClick={() => handleAddInterest(inputValue)}
           size="icon"
           variant="outline"
-          disabled={!inputValue.trim()}
+          disabled={!inputValue.trim() || interests.length >= 20}
         >
           <Plus className="h-4 w-4" />
         </Button>

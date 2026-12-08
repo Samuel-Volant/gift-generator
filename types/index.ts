@@ -36,9 +36,14 @@ export interface UserProfile {
   /** Future auth — nullable pour prepa comptes (issue #17) */
   userId?: string
   // Identité
-  age: number
-  genre: Genre
-  relation: Relation
+  age?: number
+  genre?: Genre
+  relation?: Relation
+  occasion?: string
+  city?: string
+  giftDate?: string
+  personalDetail?: string
+  alreadyOwns?: string
 
   // Psychologie (Sliders 1-5 discrèts)
   // 1 = très left, 2 = plutôt left, 3 = équilibré, 4 = plutôt right, 5 = très right
@@ -72,20 +77,24 @@ export interface UserProfile {
   intention: Intention
 }
 
-export interface GiftIdea {
-  id: string
-  emoji: string
-  category: string
-  title: string
-  reasoning: string
-  price: string
-  tags_used?: [string, string]
-  archetype?: string
+export type GiftIdea = import("@/lib/validate-gifts").GiftCandidate & { id: string }
+
+export const DISMISS_REASONS = ["already_owned", "too_expensive", "too_generic", "not_a_fit"] as const
+export type DismissReason = (typeof DISMISS_REASONS)[number]
+export const DISMISS_LABELS: Record<DismissReason, string> = {
+  already_owned: "Déjà possédé",
+  too_expensive: "Trop cher",
+  too_generic: "Trop générique",
+  not_a_fit: "Ne lui ressemble pas",
 }
+
+export const REFINEMENT_MODES = ["cheaper", "bookable"] as const
+export type RefinementMode = (typeof REFINEMENT_MODES)[number]
 
 /** Carte supprimée par l'utilisateur — persiste en localStorage (#26). */
 export interface DeletedGift extends GiftIdea {
   dismissedAt: number
+  reason?: DismissReason
 }
 
 export interface SavedProfile {

@@ -9,10 +9,10 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "eval:gifts": "vitest run lib/prompts/evals/gift-eval.test.ts",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-label": "^2.1.8",
     "@radix-ui/react-select": "^2.2.6",
@@ -24,7 +24,6 @@
     "lucide-react": "^0.556.0",
     "next": "^16.0.10",
     "next-themes": "^0.4.6",
-    "openai": "^6.10.0",
     "react": "19.2.1",
     "react-dom": "19.2.1",
     "tailwind-merge": "^3.4.0",

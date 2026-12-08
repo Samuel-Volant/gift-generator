@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { loadFromStorage, saveToStorage, removeFromStorage } from "./storage";
 import type { SavedProfile } from "@/types";
+import { UserProfileSchema } from "@/lib/schemas/profile";
 
 export const MAX_SAVED_PROFILES = 10;
 
@@ -9,7 +10,7 @@ const SAVED_PROFILES_KEY = "giftgen:savedProfiles";
 const SavedProfileSchema = z.object({
   id: z.string(),
   name: z.string(),
-  profile: z.any(),
+  profile: UserProfileSchema,
   createdAt: z.number(),
 });
 
@@ -34,7 +35,7 @@ export function addSavedProfile(
   const newProfile: SavedProfile = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
     name: input.name,
-    profile: input.profile as SavedProfile["profile"],
+    profile: UserProfileSchema.parse(input.profile),
     createdAt: Date.now(),
   };
   const updated = [newProfile, ...existing.slice()].slice(0, MAX_SAVED_PROFILES);

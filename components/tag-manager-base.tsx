@@ -50,7 +50,7 @@ export function useTagManager<T extends { id: string; label: string }>(
   const handleAddTag = useCallback(
     (label: string) => {
       const trimmed = label.trim()
-      if (!trimmed) return
+      if (!trimmed || trimmed.length > 50 || selected.length >= 20) return
       if (isDuplicateLabel(selected, trimmed)) {
         setInputValue("")
         return
@@ -173,13 +173,16 @@ export function BaseTagManager<T extends { id: string; label: string }>({
 
       <div className="flex gap-2">
         <Input
+          maxLength={50}
+          disabled={selectedTags.length >= 20}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           className="flex-1"
         />
-        <Button onClick={() => handleAddTag(inputValue)} size="icon" variant="outline" disabled={!inputValue.trim()}>
+        <Button onClick={() => handleAddTag(inputValue)} size="icon" variant="outline"
+          disabled={!inputValue.trim() || selectedTags.length >= 20} aria-label="Ajouter le mot-clé">
           <Plus className="h-4 w-4" />
         </Button>
       </div>

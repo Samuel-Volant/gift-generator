@@ -12,23 +12,25 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { buildGiftSystemPrompt, buildGiftUserMessage } from "@/lib/prompts/gift-generation";
-import { formatDeletedGiftTitles } from "@/lib/prompts/helpers";
+import { buildGiftUserMessage, GIFT_SYSTEM_PROMPT } from "@/lib/prompts/gift-generation";
+import { MAX_REJECTIONS_SENT } from "@/lib/schemas/profile";
 import type { UserProfile, DeletedGift } from "@/types";
 
 interface PromptPreviewProps {
   profile: UserProfile;
   alreadySuggestedTitles: string[];
   deletedGifts?: DeletedGift[];
+  favoriteTitles: string[];
 }
 
-export function PromptPreview({ profile, alreadySuggestedTitles, deletedGifts = [] }: PromptPreviewProps) {
+export function PromptPreview({ profile, alreadySuggestedTitles, deletedGifts = [], favoriteTitles }: PromptPreviewProps) {
   const [copied, setCopied] = useState(false);
 
-  const blacklistLabels = profile.blacklist.map((t) => t.label);
-  const deletedGiftTitles = formatDeletedGiftTitles(deletedGifts);
-  const systemPrompt = buildGiftSystemPrompt({ alreadySuggestedTitles, blacklistLabels, deletedGiftTitles });
-  const userMessage = buildGiftUserMessage(profile);
+  const systemPrompt = GIFT_SYSTEM_PROMPT;
+  const userMessage = buildGiftUserMessage({
+    profile, alreadySuggestedGiftTitles: alreadySuggestedTitles, favoriteTitles,
+    rejectedGifts: deletedGifts.slice(0, MAX_REJECTIONS_SENT).map(({ title, reason }) => ({ title, reason })),
+  });
 
   const fullPrompt = `=== SYSTEM ===\n${systemPrompt}\n\n=== USER ===\n${userMessage}`;
 

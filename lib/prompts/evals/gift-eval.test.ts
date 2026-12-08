@@ -1,30 +1,29 @@
-import { describe, it, expect } from "vitest";
-import { buildGiftSystemPrompt, buildGiftUserMessage } from "../gift-generation";
-import { GiftIdeaSchema } from "@/lib/validate-gifts";
-import type { UserProfile, Tag, Interest } from "@/types";
+import { describe, expect, it } from "vitest";
+import { loadEnvConfig } from "@next/env";
+import { DEFAULT_PROFILE } from "@/lib/default-profile";
+import { POST } from "@/app/api/generate-gifts/route";
+import { GiftGenerationRequestSchema } from "@/lib/schemas/profile";
+import { GiftIdeaStorageSchema, normalizeGiftText } from "@/lib/validate-gifts";
+import type { GiftGenerationRequest } from "@/lib/schemas/profile";
+import type { GiftIdea, UserProfile } from "@/types";
 
-// ---------------------------------------------------------------------------
-// 10 profils types — issue #21 evals prompts
-// ---------------------------------------------------------------------------
-
-const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min: number; max: number } }> = [
+const PROFILES: Array<{ name: string; profile: UserProfile }> = [
   {
     name: "petit budget",
     profile: {
       age: 22, genre: "femme", relation: "ami",
-      pragmatiqueSentimental: 30, routineOriginalite: 60, calmeEnergie: 50, serieuxFun: 70, objetExperience: 40,
+      pragmatiqueSentimental: 2, routineOriginalite: 3, calmeEnergie: 3, serieuxFun: 4, objetExperience: 3,
       interets: [{ id: "1", label: "Cinéma", level: "casual" }],
       momentDeVie: [], roleGroupe: [], marquesTotem: [],
       profilAcheteur: "econome", projets: [], plaintes: [],
-      blacklist: [], budget: "petit", intention: "fun",
+      blacklist: [], budget: "petit", budgetMax: 15, intention: "fun",
     },
-    budgetRange: { min: 0, max: 30 },
   },
   {
     name: "blacklist alcool",
     profile: {
       age: 35, genre: "homme", relation: "collegue",
-      pragmatiqueSentimental: 50, routineOriginalite: 50, calmeEnergie: 50, serieuxFun: 50, objetExperience: 50,
+      pragmatiqueSentimental: 3, routineOriginalite: 3, calmeEnergie: 3, serieuxFun: 3, objetExperience: 3,
       interets: [{ id: "1", label: "Cuisine", level: "expert" }],
       momentDeVie: [], roleGroupe: [], marquesTotem: [],
       profilAcheteur: "reflechi", projets: [], plaintes: [],
@@ -36,7 +35,7 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
     name: "expert cuisine",
     profile: {
       age: 42, genre: "homme", relation: "partenaire",
-      pragmatiqueSentimental: 20, routineOriginalite: 80, calmeEnergie: 60, serieuxFun: 30, objetExperience: 70,
+      pragmatiqueSentimental: 2, routineOriginalite: 4, calmeEnergie: 3, serieuxFun: 2, objetExperience: 4,
       interets: [{ id: "1", label: "Cuisine", level: "expert" }, { id: "2", label: "Oenologie", level: "expert" }],
       momentDeVie: [{ id: "v1", label: "Achats" }],
       roleGroupe: [], marquesTotem: [{ id: "m1", label: "Le Creuset" }],
@@ -48,7 +47,7 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
     name: "senior familiale",
     profile: {
       age: 65, genre: "femme", relation: "famille",
-      pragmatiqueSentimental: 80, routineOriginalite: 20, calmeEnergie: 30, serieuxFun: 40, objetExperience: 60,
+      pragmatiqueSentimental: 4, routineOriginalite: 2, calmeEnergie: 2, serieuxFun: 3, objetExperience: 3,
       interets: [{ id: "1", label: "Jardinage", level: "expert" }],
       momentDeVie: [{ id: "v1", label: "Retraite" }],
       roleGroupe: [], marquesTotem: [],
@@ -60,7 +59,7 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
     name: "ado geek",
     profile: {
       age: 15, genre: "non-binaire", relation: "ami",
-      pragmatiqueSentimental: 20, routineOriginalite: 90, calmeEnergie: 80, serieuxFun: 90, objetExperience: 30,
+      pragmatiqueSentimental: 2, routineOriginalite: 5, calmeEnergie: 4, serieuxFun: 5, objetExperience: 2,
       interets: [{ id: "1", label: "Jeux vidéo", level: "expert" }, { id: "2", label: "Manga", level: "casual" }],
       momentDeVie: [], roleGroupe: [], marquesTotem: [{ id: "m1", label: "Nintendo" }],
       profilAcheteur: "impulsif", projets: [], plaintes: [],
@@ -72,7 +71,7 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
     name: "premium experience",
     profile: {
       age: 38, genre: "homme", relation: "partenaire",
-      pragmatiqueSentimental: 70, routineOriginalite: 70, calmeEnergie: 40, serieuxFun: 60, objetExperience: 90,
+      pragmatiqueSentimental: 4, routineOriginalite: 4, calmeEnergie: 3, serieuxFun: 3, objetExperience: 5,
       interets: [{ id: "1", label: "Voyage", level: "expert" }, { id: "2", label: "Gastronomie", level: "casual" }],
       momentDeVie: [{ id: "v1", label: "Évolution pro" }],
       roleGroupe: [], marquesTotem: [],
@@ -84,7 +83,7 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
     name: "minimaliste zen",
     profile: {
       age: 30, genre: "femme", relation: "ami",
-      pragmatiqueSentimental: 90, routineOriginalite: 30, calmeEnergie: 10, serieuxFun: 20, objetExperience: 80,
+      pragmatiqueSentimental: 5, routineOriginalite: 2, calmeEnergie: 1, serieuxFun: 2, objetExperience: 4,
       interets: [{ id: "1", label: "Yoga", level: "expert" }, { id: "2", label: "Méditation", level: "expert" }],
       momentDeVie: [], roleGroupe: [], marquesTotem: [],
       profilAcheteur: "econome", projets: [], plaintes: [],
@@ -96,7 +95,7 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
     name: "famille nombreuse",
     profile: {
       age: 40, genre: "homme", relation: "famille",
-      pragmatiqueSentimental: 60, routineOriginalite: 40, calmeEnergie: 70, serieuxFun: 50, objetExperience: 50,
+      pragmatiqueSentimental: 3, routineOriginalite: 3, calmeEnergie: 4, serieuxFun: 3, objetExperience: 3,
       interets: [{ id: "1", label: "Sport", level: "casual" }, { id: "2", label: "Bricolage", level: "expert" }],
       momentDeVie: [{ id: "v1", label: "Parentalité" }],
       roleGroupe: [], marquesTotem: [],
@@ -108,7 +107,7 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
     name: "artistique créatif",
     profile: {
       age: 28, genre: "non-binaire", relation: "ami",
-      pragmatiqueSentimental: 40, routineOriginalite: 95, calmeEnergie: 50, serieuxFun: 60, objetExperience: 85,
+      pragmatiqueSentimental: 3, routineOriginalite: 5, calmeEnergie: 3, serieuxFun: 3, objetExperience: 4,
       interets: [{ id: "1", label: "Peinture", level: "expert" }, { id: "2", label: "Photographie", level: "casual" }],
       momentDeVie: [], roleGroupe: [], marquesTotem: [],
       profilAcheteur: "early-adopter", projets: [{ id: "p1", label: "Expo" }],
@@ -120,7 +119,7 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
     name: "connaissance distante",
     profile: {
       age: 50, genre: "femme", relation: "connaissance",
-      pragmatiqueSentimental: 50, routineOriginalite: 50, calmeEnergie: 50, serieuxFun: 50, objetExperience: 50,
+      pragmatiqueSentimental: 3, routineOriginalite: 3, calmeEnergie: 3, serieuxFun: 3, objetExperience: 3,
       interets: [],
       momentDeVie: [], roleGroupe: [], marquesTotem: [],
       profilAcheteur: "ne-se-prononce-pas", projets: [], plaintes: [],
@@ -129,148 +128,80 @@ const PROFILES: Array<{ name: string; profile: UserProfile; budgetRange?: { min:
   },
 ];
 
-const VALID_ARCHETYPES = ["OBJET DURABLE", "EXPERIENCE", "CONSOMMABLE", "SAVOIR", "SERVICE"];
+const deadline = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(Date.now() + 86_400_000);
+const smokeProfile: UserProfile = {
+  ...DEFAULT_PROFILE,
+  relation: "ami", occasion: "Anniversaire", city: "Lyon", budgetMax: 25,
+  personalDetail: "Prépare des pique-niques pour ses randonnées et cuisine déjà très bien.",
+  alreadyOwns: "Un thermos et des couverts pliants",
+  interets: [{ id: "cuisine", label: "Cuisine", level: "expert" }, { id: "rando", label: "Randonnée", level: "casual" }],
+  blacklist: [{ id: "alcool", label: "Alcool" }],
+};
+const profiles = [
+  { name: "portrait cuisine et randonnée", profile: smokeProfile },
+  ...PROFILES,
+  { name: "cadeau à offrir demain", profile: { ...smokeProfile, city: "Nantes", giftDate: deadline, budgetMax: 15 } },
+];
 
-function parsePrice(price: string): number | null {
-  const match = price.match(/(\d+(?:[.,]\d+)?)/);
-  if (!match) return null;
-  return parseFloat(match[1].replace(",", "."));
+const url = process.env.GIFT_EVAL_URL;
+const enabled = Boolean(url || process.env.GIFT_EVAL_LOCAL === "1");
+const smokeOnly = process.env.GIFT_SMOKE_ONLY === "1";
+if (enabled && !url) {
+  loadEnvConfig(process.cwd(), true);
+  if (process.env.GIFT_EVAL_PROVIDER === "google") delete process.env.GROQ_API_KEY;
+  if (process.env.GIFT_EVAL_PROVIDER === "groq") delete process.env.GEMINI_API_KEY;
 }
+let caseNumber = 0;
 
-function extractProfileLabels(profile: UserProfile): string[] {
-  const labels: string[] = [];
-  for (const i of profile.interets) labels.push(i.label);
-  for (const t of profile.momentDeVie) labels.push(t.label);
-  for (const t of profile.roleGroupe) labels.push(t.label);
-  for (const t of profile.marquesTotem) labels.push(t.label);
-  for (const t of profile.projets) labels.push(t.label);
-  for (const t of profile.plaintes) labels.push(t.label);
-  return labels;
-}
-
-describe("Evals prompts — issue #21", () => {
-  describe.each(PROFILES)("$name", ({ profile, budgetRange }) => {
-    const systemPrompt = buildGiftSystemPrompt({
-      alreadySuggestedTitles: [],
-      blacklistLabels: profile.blacklist.map((t) => t.label),
-      deletedGiftTitles: [],
-    });
-    const userMessage = buildGiftUserMessage(profile);
-
-    it("system prompt mentions blacklist", () => {
-      if (profile.blacklist.length > 0) {
-        const escaped = profile.blacklist.map((t) => t.label).join(", ");
-        expect(systemPrompt).toContain(escaped);
-      }
-    });
-
-    it("user message contains profile data", () => {
-      expect(userMessage).toContain("<profil>");
-      expect(userMessage).toContain(`age="${profile.age}"`);
-    });
-
-    it("validates 5 gift ideas with required fields", () => {
-      const mockGifts = Array.from({ length: 5 }, (_, i) => ({
-        emoji: "🎁",
-        category: `Cat ${i}`,
-        title: `Gift ${i}`,
-        reasoning: `- benefit ${i}`,
-        price: `${10 + i * 5}€`,
-        tags_used: ["tag1", "tag2"] as [string, string],
-        archetype: VALID_ARCHETYPES[i % VALID_ARCHETYPES.length],
-      }));
-
-      const result = { gift_ideas: mockGifts };
-      expect(result.gift_ideas).toHaveLength(5);
-
-      for (const gift of result.gift_ideas) {
-        const parsed = GiftIdeaSchema.safeParse(gift);
-        expect(parsed.success).toBe(true);
-      }
-    });
-
-    it("no blacklisted label in titles or reasoning", () => {
-      const blacklistLabels = profile.blacklist.map((t) => t.label.toLowerCase());
-      if (blacklistLabels.length === 0) return;
-
-      const mockGifts = Array.from({ length: 5 }, (_, i) => ({
-        emoji: "🎁",
-        category: `Cat ${i}`,
-        title: `Gift ${i}`,
-        reasoning: `- benefit ${i}`,
-        price: `${10 + i * 5}€`,
-        archetype: VALID_ARCHETYPES[i % VALID_ARCHETYPES.length],
-      }));
-
-      for (const gift of mockGifts) {
-        const titleLower = gift.title.toLowerCase();
-        const reasonLower = gift.reasoning.toLowerCase();
-        for (const bl of blacklistLabels) {
-          expect(titleLower).not.toContain(bl);
-          expect(reasonLower).not.toContain(bl);
-        }
-      }
-    });
-
-    it("price in flexible range (when budgetRange specified)", () => {
-      if (!budgetRange) return;
-
-      const mockGifts = Array.from({ length: 5 }, (_, i) => ({
-        emoji: "🎁",
-        category: `Cat ${i}`,
-        title: `Gift ${i}`,
-        reasoning: `- benefit ${i}`,
-        price: `${budgetRange.min + 5 + i * 5}€`,
-        archetype: VALID_ARCHETYPES[i % VALID_ARCHETYPES.length],
-      }));
-
-      for (const gift of mockGifts) {
-        const price = parsePrice(gift.price);
-        expect(price).not.toBeNull();
-        if (price !== null) {
-          expect(price).toBeGreaterThanOrEqual(budgetRange.min);
-          expect(price).toBeLessThanOrEqual(budgetRange.max);
-        }
-      }
-    });
-
-    it(">= 4 distinct archetypes among 5 gifts", () => {
-      const archetypes = ["OBJET DURABLE", "EXPERIENCE", "CONSOMMABLE", "SAVOIR", "SERVICE"];
-
-      const mockGifts = Array.from({ length: 5 }, (_, i) => ({
-        emoji: "🎁",
-        category: `Cat ${i}`,
-        title: `Gift ${i}`,
-        reasoning: `- benefit ${i}`,
-        price: `${10 + i * 5}€`,
-        archetype: archetypes[i],
-      }));
-
-      const distinct = new Set(mockGifts.map((g) => g.archetype));
-      expect(distinct.size).toBeGreaterThanOrEqual(4);
-    });
-
-    it("tags_used are existing profile labels (when present)", () => {
-      const profileLabels = extractProfileLabels(profile);
-      if (profileLabels.length === 0) return;
-
-      const mockGifts = Array.from({ length: 5 }, (_, i) => ({
-        emoji: "🎁",
-        category: `Cat ${i}`,
-        title: `Gift ${i}`,
-        reasoning: `- benefit ${i}`,
-        price: `${10 + i * 5}€`,
-        tags_used: [profileLabels[0], profileLabels[Math.min(1, profileLabels.length - 1)]] as [string, string],
-        archetype: VALID_ARCHETYPES[i % VALID_ARCHETYPES.length],
-      }));
-
-      for (const gift of mockGifts) {
-        if (gift.tags_used) {
-          for (const tag of gift.tags_used) {
-            expect(profileLabels).toContain(tag);
-          }
-        }
-      }
-    });
+async function requestGifts(input: GiftGenerationRequest) {
+  const started = Date.now();
+  const request = new Request(new URL("/api/generate-gifts", url || "http://localhost"), {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(!url ? { "x-forwarded-for": `eval-${caseNumber++}` } : {}) },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(28_000),
   });
+  const response = url ? await fetch(request) : await POST(request);
+  const durationMs = Date.now() - started;
+  const data = await response.json().catch(() => null);
+  expect(response.status, data?.error ?? `HTTP ${response.status} après ${durationMs} ms`).toBe(200);
+
+  const ideas: GiftIdea[] = GiftIdeaStorageSchema.array().min(1).max(5).parse(data.gift_ideas);
+  const history = new Set([
+    ...input.alreadySuggestedGiftTitles,
+    ...input.rejectedGifts.map(({ title }) => title),
+  ].map(normalizeGiftText));
+  const titles = ideas.map(({ title }) => normalizeGiftText(title));
+  expect(new Set(titles).size).toBe(ideas.length);
+  for (const title of titles) expect(history.has(title)).toBe(false);
+
+  for (const gift of ideas) {
+    if (input.profile.budgetMax !== undefined) expect(gift.price.max).toBeLessThanOrEqual(input.profile.budgetMax);
+    const text = normalizeGiftText([gift.title, ...gift.reasoning, gift.searchQuery].join(" "));
+    for (const { label } of input.profile.blacklist) {
+      expect(` ${text} `).not.toContain(` ${normalizeGiftText(label)} `);
+    }
+  }
+
+  return { ideas, durationMs, types: new Set(ideas.map(({ archetype }) => archetype)).size };
+}
+
+// Le contrôle HTTP est limité à un profil pour respecter le quota public de l'application.
+describe.skipIf(!enabled)("Évaluation sur des générations réelles", () => {
+  for (const { name, profile } of (smokeOnly || url ? profiles.slice(0, 1) : profiles)) {
+    it(name, async () => {
+      const result = await requestGifts(GiftGenerationRequestSchema.parse({ profile }));
+      console.info(JSON.stringify({ scenario: name, ...result }));
+    }, 35_000);
+  }
+
+  it.skipIf(smokeOnly || Boolean(url))("relance après un rejet pour cadeau déjà possédé", async () => {
+    const first = await requestGifts(GiftGenerationRequestSchema.parse({ profile: smokeProfile }));
+    const result = await requestGifts(GiftGenerationRequestSchema.parse({
+      profile: smokeProfile,
+      alreadySuggestedGiftTitles: first.ideas.map(({ title }) => title),
+      rejectedGifts: [{ title: first.ideas[0].title, reason: "already_owned" }],
+    }));
+    console.info(JSON.stringify({ scenario: "relance après rejet", ...result }));
+  }, 65_000);
 });

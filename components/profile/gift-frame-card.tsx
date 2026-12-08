@@ -49,11 +49,11 @@ export function GiftFrameCard({
               <SelectItem value="premium">Premium (€€€€ - plus de 300€)</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">Le preset est une indication souple pour le LLM.</p>
+          <p className="text-xs text-muted-foreground">Les tranches sont indicatives. Saisissez un plafond pour limiter les estimations.</p>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="budgetMin">Min €</Label>
+            <Label htmlFor="budgetMin">Minimum souhaité (€)</Label>
             <Input
               id="budgetMin"
               type="number"
@@ -74,7 +74,7 @@ export function GiftFrameCard({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="budgetMax">Max €</Label>
+            <Label htmlFor="budgetMax">Plafond impératif (€)</Label>
             <Input
               id="budgetMax"
               type="number"
@@ -101,7 +101,7 @@ export function GiftFrameCard({
           </p>
         ) : (
           (budgetMin !== undefined || budgetMax !== undefined) && (
-            <p className="text-xs text-muted-foreground">Fourchette précise prioritaire sur le preset pour la génération.</p>
+            <p className="text-xs text-muted-foreground">Les montants saisis priment sur la tranche indicative.</p>
           )
         )}
 

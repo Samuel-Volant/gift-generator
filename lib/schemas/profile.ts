@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { SLIDER_MIN, SLIDER_MAX } from "@/types";
+import { DISMISS_REASONS, REFINEMENT_MODES, SLIDER_MAX, SLIDER_MIN } from "@/types";
+import { GiftIdeaStorageSchema } from "@/lib/validate-gifts";
 
 export const BudgetSchema = z.enum(["ne-se-prononce-pas", "petit", "moyen", "eleve", "premium"]);
 
@@ -50,17 +51,22 @@ export const BuyerProfileSchema = z.enum([
 export const GenreSchema = z.enum(["homme", "femme", "non-binaire", "autre"]);
 export const RelationSchema = z.enum(["ami", "famille", "collegue", "partenaire", "connaissance"]);
 
-export const UserProfileSchema = z
+const profileFields = z
   .object({
     userId: z.string().optional(),
-    age: z.number().int().min(0).max(120),
-    genre: GenreSchema,
-    relation: RelationSchema,
-    pragmatiqueSentimental: z.number().min(1).max(5).int(),
-    routineOriginalite: z.number().min(1).max(5).int(),
-    calmeEnergie: z.number().min(1).max(5).int(),
-    serieuxFun: z.number().min(1).max(5).int(),
-    objetExperience: z.number().min(1).max(5).int(),
+    age: z.number().int().min(0).max(120).optional(),
+    genre: GenreSchema.optional(),
+    relation: RelationSchema.optional(),
+    occasion: z.string().trim().max(80).optional(),
+    city: z.string().trim().max(80).optional(),
+    giftDate: z.union([z.literal(""), z.iso.date()]).optional(),
+    personalDetail: z.string().trim().max(600).optional(),
+    alreadyOwns: z.string().trim().max(400).optional(),
+    pragmatiqueSentimental: z.number().min(SLIDER_MIN).max(SLIDER_MAX).int(),
+    routineOriginalite: z.number().min(SLIDER_MIN).max(SLIDER_MAX).int(),
+    calmeEnergie: z.number().min(SLIDER_MIN).max(SLIDER_MAX).int(),
+    serieuxFun: z.number().min(SLIDER_MIN).max(SLIDER_MAX).int(),
+    objetExperience: z.number().min(SLIDER_MIN).max(SLIDER_MAX).int(),
     interets: z.array(InterestSchema).max(20),
     momentDeVie: z.array(TagSchema).max(20),
     roleGroupe: z.array(TagSchema).max(20),
@@ -73,7 +79,16 @@ export const UserProfileSchema = z
     budgetMin: BudgetMinSchema,
     budgetMax: BudgetMaxSchema,
     intention: z.enum(["ne-se-prononce-pas", "wow", "utile", "fun", "apprendre", "emouvoir"]),
-  })
+  });
+
+export const UserProfileDraftSchema = profileFields.extend({
+  age: z.number().optional(),
+  giftDate: z.string().optional(),
+  budgetMin: z.number().optional(),
+  budgetMax: z.number().optional(),
+});
+
+export const UserProfileSchema = profileFields
   .superRefine((data, ctx) => {
     const hasMin = typeof data.budgetMin === "number";
     const hasMax = typeof data.budgetMax === "number";
@@ -88,26 +103,28 @@ export const UserProfileSchema = z
 
 export type UserProfileValidated = z.infer<typeof UserProfileSchema>;
 
-export const GiftIdeaStorageSchema = z.object({
-  id: z.string(),
-  emoji: z.string(),
-  category: z.string(),
-  title: z.string(),
-  reasoning: z.string(),
-  price: z.string(),
-  tags_used: z.tuple([z.string(), z.string()]).optional(),
-  archetype: z.string().optional(),
-});
-
-export const GiftIdeasStorageSchema = z.array(GiftIdeaStorageSchema);
-
 export const DeletedGiftStorageSchema = GiftIdeaStorageSchema.extend({
   dismissedAt: z.number(),
+  reason: z.enum(DISMISS_REASONS).optional(),
 });
 
-export const DeletedGiftsStorageSchema = z.array(DeletedGiftStorageSchema);
-
-export const AlreadySuggestedGiftTitlesSchema = z.array(z.string().max(100)).max(50);
-
-/** Liste des cartes supprimées formatée pour le prompt — catégorie: titre (issue #26). */
-export const DeletedGiftTitlesSchema = z.array(z.string().min(1).max(300)).max(1000);
+export const MAX_SUGGESTED_TITLES = 50;
+export const MAX_REJECTIONS_SENT = 30;
+const GiftTitleSchema = z.string().trim().min(1).max(100);
+export const GiftRejectionSchema = z.object({
+  title: GiftTitleSchema,
+  reason: z.enum(DISMISS_REASONS).optional(),
+});
+export const GiftGenerationRequestSchema = z.object({
+  profile: UserProfileSchema,
+  alreadySuggestedGiftTitles: z.array(GiftTitleSchema).max(MAX_SUGGESTED_TITLES).default([]),
+  rejectedGifts: z.array(GiftRejectionSchema).max(MAX_REJECTIONS_SENT).default([]),
+  favoriteTitles: z.array(GiftTitleSchema).max(5).default([]),
+  preferredProvider: z.enum(["google", "groq"]).optional(),
+  refinement: z.object({
+    mode: z.enum(REFINEMENT_MODES),
+    title: GiftTitleSchema,
+    priceMin: z.number().min(0).multipleOf(0.01),
+  }).optional(),
+});
+export type GiftGenerationRequest = z.infer<typeof GiftGenerationRequestSchema>;

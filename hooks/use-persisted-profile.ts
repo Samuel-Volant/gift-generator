@@ -1,205 +1,148 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useEffect } from "react";
-import { useLocalStorage } from "./use-local-storage";
-import { STORAGE_KEYS, dedupeAndLimitTitles, dedupeGiftsById, clearGiftGeneratorStorage } from "@/lib/storage";
-import { mergeGiftResults } from "@/lib/gift-ordering";
-import { UserProfileSchema, GiftIdeasStorageSchema, DeletedGiftsStorageSchema } from "@/lib/schemas/profile";
-import type { UserProfile, GiftIdea, DeletedGift } from "@/types";
 import { z } from "zod";
+import { useLocalStorage } from "@/hooks/use-local-storage";
+import { DEFAULT_PROFILE } from "@/lib/default-profile";
+import { DeletedGiftStorageSchema, MAX_SUGGESTED_TITLES, UserProfileDraftSchema } from "@/lib/schemas/profile";
+import { GiftIdeaStorageSchema, normalizeGiftText } from "@/lib/validate-gifts";
+import { dedupeAndLimitTitles } from "@/lib/storage";
+import { mergeGiftResults } from "@/lib/gift-ordering";
+import type { DeletedGift, DismissReason, GiftIdea, SavedProfile, UserProfile } from "@/types";
 
-export const DEFAULT_PROFILE: UserProfile = {
-  age: 28,
-  genre: "non-binaire",
-  relation: "ami",
-  pragmatiqueSentimental: 2,
-  routineOriginalite: 4,
-  calmeEnergie: 4,
-  serieuxFun: 4,
-  objetExperience: 3,
-  interets: [],
-  momentDeVie: [],
-  roleGroupe: [],
-  marquesTotem: [],
-  profilAcheteur: "ne-se-prononce-pas",
-  projets: [],
-  plaintes: [],
-  blacklist: [],
-  budget: "ne-se-prononce-pas",
-  intention: "ne-se-prononce-pas",
+const SearchSchema = z.object({
+  occasionLabel: z.string().optional(),
+  gifts: z.array(GiftIdeaStorageSchema),
+  suggested: z.array(z.string()),
+  rejected: z.array(DeletedGiftStorageSchema),
+  favorites: z.array(z.string()),
+  firstLot: z.array(z.string()).max(5),
+  firstLotKept: z.boolean(),
+});
+const WorkspaceSchema = z.object({
+  recipient: z.string(),
+  recipientName: z.string().optional(),
+  profile: UserProfileDraftSchema,
+  searches: z.record(z.string(), SearchSchema),
+});
+
+type Search = z.infer<typeof SearchSchema>;
+const emptySearch: Search = { gifts: [], suggested: [], rejected: [], favorites: [], firstLot: [], firstLotKept: false };
+const initialWorkspace: z.infer<typeof WorkspaceSchema> = {
+  recipient: "draft", profile: DEFAULT_PROFILE, searches: {},
 };
 
-const AlreadySuggestedSchema = z.array(z.string());
+function searchKey(recipient: string, occasion?: string) {
+  return `${recipient}/${normalizeGiftText(occasion ?? "")}`;
+}
 
-/**
- * Hook haut niveau qui persiste profil + cadeaux + blacklist titres en localStorage.
- * - Hydratation safe (isHydrated)
- * - Validation zod (migration douce + corruption -> fallback)
- * - alreadySuggested limité à 30 derniers titres, dédupliqué
- * - clearAll + reset avec confirmation côté UI
- */
+function reportFirstLot(event: "first_lot_shown" | "first_lot_kept") {
+  if (process.env.NEXT_PUBLIC_GIFT_METRICS_ENABLED !== "1") return;
+  void fetch("/api/gift-events", { method: "POST", headers: { "x-gift-event": event }, keepalive: true }).catch(() => {});
+}
+
 export function usePersistedProfile() {
-  const [profile, setProfile, isProfileHydrated] = useLocalStorage<UserProfile>(
-    STORAGE_KEYS.profile,
-    DEFAULT_PROFILE,
-    { validator: UserProfileSchema },
-  );
-
-  const [giftResults, setGiftResults, isGiftsHydrated] = useLocalStorage<GiftIdea[]>(
-    STORAGE_KEYS.gifts,
-    [],
-    { validator: GiftIdeasStorageSchema },
-  );
-
-  const [alreadySuggestedTitles, setAlreadySuggestedTitles, isSuggestedHydrated] = useLocalStorage<string[]>(
-    STORAGE_KEYS.alreadySuggested,
-    [],
-    { validator: AlreadySuggestedSchema },
-  );
-
-  const [deletedGifts, setDeletedGifts, isDeletedHydrated] = useLocalStorage<DeletedGift[]>(
-    STORAGE_KEYS.deletedGifts,
-    [],
-    { validator: DeletedGiftsStorageSchema },
-  );
-
-  // Ref pour accéder à deletedGifts dans restoreDeletedGift sans stale closure
-  const deletedGiftsRef = useRef(deletedGifts);
-  useEffect(() => {
-    deletedGiftsRef.current = deletedGifts;
+  const [workspace, setWorkspace, isHydrated] = useLocalStorage("giftgen:workspace", initialWorkspace, {
+    validator: WorkspaceSchema,
   });
+  const scope = searchKey(workspace.recipient, workspace.profile.occasion);
+  const search = workspace.searches[scope] ?? emptySearch;
+  const savedOccasions = Object.entries(workspace.searches)
+    .filter(([key]) => key.startsWith(`${workspace.recipient}/`))
+    .flatMap(([, value]) => value.occasionLabel ? [value.occasionLabel] : []);
 
-  const isHydrated = isProfileHydrated && isGiftsHydrated && isSuggestedHydrated && isDeletedHydrated;
+  function updateSearch(key: string, update: (value: Search) => Search) {
+    setWorkspace((prev) => ({
+      ...prev, searches: { ...prev.searches, [key]: update(prev.searches[key] ?? emptySearch) },
+    }));
+  }
 
-  const addSuggestedTitles = useCallback(
-    (newTitles: string[]) => {
-      if (newTitles.length === 0) return;
-      setAlreadySuggestedTitles((prev) => {
-        const merged = [...prev, ...newTitles];
-        return dedupeAndLimitTitles(merged, 30);
-      });
-    },
-    [setAlreadySuggestedTitles],
-  );
+  function setProfile(update: (profile: UserProfile) => UserProfile) {
+    setWorkspace((prev) => ({ ...prev, profile: update(prev.profile) }));
+  }
 
-  const appendGifts = useCallback(
-    (newGifts: GiftIdea[]) => {
-      if (newGifts.length === 0) return;
-      setGiftResults((prev) => mergeGiftResults(prev, newGifts));
-      addSuggestedTitles(newGifts.map((g) => g.title));
-    },
-    [setGiftResults, addSuggestedTitles],
-  );
+  function loadProfile(saved: SavedProfile) {
+    setWorkspace((prev) => ({ ...prev, recipient: saved.id, recipientName: saved.name, profile: saved.profile }));
+  }
 
-  const dismissGift = useCallback(
-    (giftId: string) => {
-      setGiftResults((prev) => prev.filter((g) => g.id !== giftId));
-    },
-    [setGiftResults],
-  );
+  function attachProfile(id: string, name: string) {
+    setWorkspace((prev) => {
+      const searches = { ...prev.searches };
+      const prefix = `${prev.recipient}/`;
+      for (const [key, value] of Object.entries(prev.searches)) {
+        if (prev.recipientName || !key.startsWith(prefix)) continue;
+        searches[`${id}/${key.slice(prefix.length)}`] = value;
+        delete searches[key];
+      }
+      return { ...prev, recipient: id, recipientName: name, searches };
+    });
+  }
 
-  const dismissNonFavorites = useCallback(
-    (favoriteIds: string[]) => {
-      setGiftResults((prev) => prev.filter((g) => favoriteIds.includes(g.id)));
-    },
-    [setGiftResults],
-  );
+  function newPortrait() {
+    const recipient = crypto.randomUUID();
+    setWorkspace((prev) => {
+      const searches = Object.fromEntries(Object.entries(prev.searches).filter(([key]) =>
+        prev.recipientName || !key.startsWith(`${prev.recipient}/`)));
+      return { recipient, profile: DEFAULT_PROFILE, searches };
+    });
+  }
 
-  /**
-   * Archive les cartes supprimées (dismiss + nettoyage) avec timestamp.
-   * Préfixe les plus récents, déduplique par id (retire l'ancienne occurrence si re-dismiss après restore).
-   * Pas de limite — la collection vit tant que le profil vit (issue #26).
-   */
-  const addDeletedGifts = useCallback(
-    (gifts: GiftIdea[]) => {
-      if (gifts.length === 0) return;
-      const now = Date.now();
-      const newDeleted: DeletedGift[] = gifts.map((g, i) => ({ ...g, dismissedAt: now + i }));
-      setDeletedGifts((prev) => dedupeGiftsById([...newDeleted, ...prev]));
-    },
-    [setDeletedGifts],
-  );
+  function forgetProfile(id: string) {
+    const newRecipient = crypto.randomUUID();
+    setWorkspace((prev) => ({
+      ...prev, searches: Object.fromEntries(Object.entries(prev.searches).filter(([key]) =>
+        !key.startsWith(`${id}/`))),
+      ...(prev.recipient === id ? { recipient: newRecipient, recipientName: undefined, profile: DEFAULT_PROFILE } : {}),
+    }));
+  }
 
-  const restoreDeletedGift = useCallback(
-    (giftId: string) => {
-      // On utilise un pattern fonctionnel pour accéder à l'état le plus récent
-      // sans dépendre de la closure potentiellement stale
-      setDeletedGifts((prev) => {
-        const target = prev.find((g) => g.id === giftId);
-        if (target) {
-          // Réinsère la carte dans le grid, en haut de liste (ordre existant)
-          const { dismissedAt: _dismissedAt, ...gift } = target;
-          setGiftResults((giftResults) => mergeGiftResults(giftResults, [gift]));
-        }
-        return prev.filter((g) => g.id !== giftId);
-      });
-    },
-    [setDeletedGifts, setGiftResults],
-  );
+  function appendGifts(key: string, newGifts: GiftIdea[]) {
+    if (key === scope && !search.firstLot.length) reportFirstLot("first_lot_shown");
+    updateSearch(key, (prev) => ({
+      ...prev, gifts: mergeGiftResults(prev.gifts, newGifts),
+      occasionLabel: workspace.profile.occasion?.trim() || prev.occasionLabel,
+      firstLot: prev.firstLot.length ? prev.firstLot : newGifts.map(({ id }) => id),
+      suggested: dedupeAndLimitTitles([...prev.suggested, ...newGifts.map(({ title }) => title)], MAX_SUGGESTED_TITLES),
+    }));
+  }
 
-  const clearAll = useCallback(() => {
-    setProfile(DEFAULT_PROFILE);
-    setGiftResults([]);
-    setAlreadySuggestedTitles([]);
-    setDeletedGifts([]);
-    // also clear raw storage to ensure no stale keys if hooks race
-    try {
-      clearGiftGeneratorStorage();
-    } catch {
-      // silent
-    }
-  }, [setProfile, setGiftResults, setAlreadySuggestedTitles, setDeletedGifts]);
+  function dismissGifts(ids: string[], reason?: DismissReason) {
+    const dismissedAt = Date.now();
+    updateSearch(scope, (prev) => {
+      const rejected: DeletedGift[] = prev.gifts.filter(({ id }) => ids.includes(id))
+        .map((gift) => ({ ...gift, dismissedAt, reason }));
+      return {
+        ...prev,
+        gifts: prev.gifts.filter(({ id }) => !ids.includes(id)),
+        rejected: [...rejected, ...prev.rejected.filter(({ id }) => !ids.includes(id))],
+      };
+    });
+  }
 
-  const resetProfileOnly = useCallback(() => {
-    setProfile(DEFAULT_PROFILE);
-  }, [setProfile]);
+  function restoreGift(id: string) {
+    updateSearch(scope, (prev) => {
+      const archived = prev.rejected.find((gift) => gift.id === id);
+      if (!archived) return prev;
+      const gift = GiftIdeaStorageSchema.parse(archived);
+      return { ...prev, gifts: [gift, ...prev.gifts], rejected: prev.rejected.filter((g) => g.id !== id) };
+    });
+  }
 
-  return useMemo(
-    () => ({
-      profile,
-      setProfile,
-      giftResults,
-      setGiftResults,
-      alreadySuggestedTitles,
-      setAlreadySuggestedTitles,
-      deletedGifts,
-      setDeletedGifts,
-      addSuggestedTitles,
-      appendGifts,
-      dismissGift,
-      dismissNonFavorites,
-      addDeletedGifts,
-      restoreDeletedGift,
-      clearAll,
-      resetProfileOnly,
-      isHydrated,
-      isProfileHydrated,
-      isGiftsHydrated,
-      isSuggestedHydrated,
-      isDeletedHydrated,
-    }),
-    [
-      profile,
-      setProfile,
-      giftResults,
-      setGiftResults,
-      alreadySuggestedTitles,
-      setAlreadySuggestedTitles,
-      deletedGifts,
-      setDeletedGifts,
-      addSuggestedTitles,
-      appendGifts,
-      dismissGift,
-      dismissNonFavorites,
-      addDeletedGifts,
-      restoreDeletedGift,
-      clearAll,
-      resetProfileOnly,
-      isHydrated,
-      isProfileHydrated,
-      isGiftsHydrated,
-      isSuggestedHydrated,
-      isDeletedHydrated,
-    ],
-  );
+  function toggleFavorite(id: string) {
+    if (!search.firstLotKept && search.firstLot.includes(id)) reportFirstLot("first_lot_kept");
+    updateSearch(scope, (prev) => ({
+      ...prev,
+      firstLotKept: prev.firstLotKept || prev.firstLot.includes(id),
+      favorites: prev.favorites.includes(id) ? prev.favorites.filter((favorite) => favorite !== id) : [...prev.favorites, id],
+    }));
+  }
+
+  function removeSuggestedTitle(title: string) {
+    updateSearch(scope, (prev) => ({ ...prev, suggested: prev.suggested.filter((value) => value !== title) }));
+  }
+
+  return {
+    isHydrated, scope, profile: workspace.profile, recipientName: workspace.recipientName,
+    recipientId: workspace.recipient, savedOccasions, search, setProfile, loadProfile,
+    attachProfile, newPortrait, forgetProfile, appendGifts, dismissGifts, restoreGift, toggleFavorite, removeSuggestedTitle,
+  };
 }

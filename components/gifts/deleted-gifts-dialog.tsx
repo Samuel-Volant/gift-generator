@@ -11,7 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import type { DeletedGift } from "@/types";
+import { DISMISS_LABELS, type DeletedGift } from "@/types";
 
 interface DeletedGiftsDialogProps {
   gifts: DeletedGift[];
@@ -33,8 +33,7 @@ export function DeletedGiftsDialog({ gifts, onRestore }: DeletedGiftsDialogProps
         <DialogHeader>
           <DialogTitle>Cartes supprimées</DialogTitle>
           <DialogDescription>
-            Cartes rejetées, injectées au prompt pour éviter la re-suggestion de types d&apos;idées similaires.
-            Restaurez une carte pour la réinsérer dans la grille.
+            Restaurez une idée pour la retrouver dans cette recherche.
           </DialogDescription>
         </DialogHeader>
 
@@ -53,7 +52,7 @@ export function DeletedGiftsDialog({ gifts, onRestore }: DeletedGiftsDialogProps
                   <span className="text-lg shrink-0">{gift.emoji}</span>
                   <div className="flex-1 min-w-0">
                     <span className="text-sm text-pretty break-words block">{gift.title}</span>
-                    <span className="text-xs text-muted-foreground">{gift.category}</span>
+                    <span className="text-xs text-muted-foreground">{gift.reason ? DISMISS_LABELS[gift.reason] : gift.category}</span>
                   </div>
                 </div>
                 <Button

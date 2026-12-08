@@ -1,164 +1,89 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePersistedProfile } from "@/hooks/use-persisted-profile";
 import { validateBudgetRange } from "@/lib/prompts/helpers";
-import { formatDeletedGiftTitles } from "@/lib/prompts/helpers";
+import { MAX_REJECTIONS_SENT } from "@/lib/schemas/profile";
 import { useToast } from "@/hooks/use-toast";
-import type { Tag } from "@/types";
+import type { GiftIdea, Provider, RefinementMode } from "@/types";
 
-interface UseGiftGenerationOptions {
-  selectedModel: string;
-  selectedProvider: string;
-}
-
-export function useGiftGeneration({ selectedModel, selectedProvider }: UseGiftGenerationOptions) {
-  const [isLoading, setIsLoading] = useState(false);
+export function useGiftGeneration(preferredProvider?: Provider) {
+  const workspace = usePersistedProfile();
+  const { profile, scope, search, appendGifts } = workspace;
+  const [activeScope, setActiveScope] = useState<string>();
+  const [failure, setFailure] = useState<{ scope: string; message: string; refinement?: { gift: GiftIdea; mode: RefinementMode } }>();
+  const controller = useRef<AbortController | null>(null);
   const { toast } = useToast();
-  const {
-    profile,
-    setProfile,
-    giftResults,
-    appendGifts,
-    dismissGift,
-    dismissNonFavorites,
-    deletedGifts,
-    addDeletedGifts,
-    restoreDeletedGift,
-    alreadySuggestedTitles,
-    setAlreadySuggestedTitles,
-    clearAll,
-    isHydrated,
-  } = usePersistedProfile();
 
+  useEffect(() => () => controller.current?.abort(), []);
   const budgetError = validateBudgetRange(profile.budgetMin, profile.budgetMax);
+  const portraitError = profile.age !== undefined && (!Number.isInteger(profile.age) || profile.age < 0 || profile.age > 120)
+    ? "Renseignez un âge entier entre 0 et 120 ans." : null;
+  const dateError = profile.giftDate && !/^\d{4}-\d{2}-\d{2}$/.test(profile.giftDate)
+    ? "Vérifiez la date du cadeau." : null;
+  const formError = budgetError || portraitError || dateError;
+  const hasPortrait = Boolean(profile.personalDetail?.trim() || profile.interets.length ||
+    profile.projets.length || profile.plaintes.length || profile.momentDeVie.length ||
+    profile.roleGroupe.length || profile.marquesTotem.length);
 
-  const handleGenerateGifts = useCallback(async () => {
-    if (budgetError) {
-      toast({ title: "Budget invalide", description: budgetError, variant: "destructive" });
-      return;
-    }
-    if (isLoading) return;
-    setIsLoading(true);
+  function cancelGeneration() {
+    controller.current?.abort();
+    controller.current = null;
+    setActiveScope(undefined);
+    setFailure(undefined);
+  }
+
+  async function generate(refinement?: { gift: GiftIdea; mode: RefinementMode }) {
+    if (formError || !hasPortrait || !workspace.isHydrated || controller.current) return;
+    const request = new AbortController();
+    controller.current = request;
+    setActiveScope(scope);
+    setFailure(undefined);
+
     try {
-      const alreadySuggestedGiftTitles = alreadySuggestedTitles;
-      const deletedGiftTitles = formatDeletedGiftTitles(deletedGifts);
-
       const response = await fetch("/api/generate-gifts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: request.signal,
         body: JSON.stringify({
           profile,
-          alreadySuggestedGiftTitles,
-          deletedGiftTitles,
-          model: selectedModel,
-          provider: selectedProvider,
+          preferredProvider,
+          alreadySuggestedGiftTitles: search.suggested,
+          rejectedGifts: search.rejected.slice(0, MAX_REJECTIONS_SENT).map(({ title, reason }) => ({ title, reason })),
+          favoriteTitles: search.gifts.filter(({ id }) => search.favorites.includes(id)).slice(0, 5).map(({ title }) => title),
+          refinement: refinement && { mode: refinement.mode, title: refinement.gift.title, priceMin: refinement.gift.price.min },
         }),
       });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.details || errorData.hint || "Erreur de génération");
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.gift_ideas?.length) {
+        throw new Error(data?.error || "La génération a été interrompue. Réessayez dans un instant.");
       }
-
-      const data = await response.json();
-
-      if (data.gift_ideas && data.gift_ideas.length > 0) {
-        appendGifts(data.gift_ideas);
-
-        toast({
-          title: "Idées générées !",
-          description: `${data.gift_ideas.length} nouvelles idées trouvées.`,
-        });
-      }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(message);
+      if (request.signal.aborted) return;
+      appendGifts(scope, data.gift_ideas);
       toast({
-        title: "Erreur",
-        description: message || "Impossible de générer des cadeaux pour le moment.",
-        variant: "destructive",
+        title: "Idées à découvrir",
+        description: data.gift_ideas.length === 1 ? "Une nouvelle piste vous attend." : `${data.gift_ideas.length} nouvelles pistes vous attendent.`,
       });
+    } catch (error) {
+      if (!request.signal.aborted) {
+        setFailure({ scope, refinement, message: error instanceof Error && error.name !== "TypeError"
+          ? error.message : "Connexion interrompue. Votre portrait est conservé." });
+      }
     } finally {
-      setIsLoading(false);
-    }
-  }, [budgetError, isLoading, profile, alreadySuggestedTitles, deletedGifts, selectedModel, selectedProvider, appendGifts, toast]);
-
-  const handleDismissGift = useCallback(
-    (giftId: string, blacklistTag?: string) => {
-      if (blacklistTag && blacklistTag.trim().length > 0) {
-        const normalizedTag = blacklistTag.trim().toLowerCase();
-        setProfile((prev) => {
-          const isDuplicate = prev.blacklist.some((tag) => tag.label.toLowerCase() === normalizedTag);
-          if (isDuplicate) return prev;
-          const newTag: Tag = {
-            id: `${Date.now()}-${Math.random()}`,
-            label: blacklistTag.trim(),
-          };
-          return { ...prev, blacklist: [...prev.blacklist, newTag] };
-        });
+      if (controller.current === request) {
+        controller.current = null;
+        setActiveScope(undefined);
       }
-      const dismissed = giftResults.find((g) => g.id === giftId);
-      if (dismissed) addDeletedGifts([dismissed]);
-      dismissGift(giftId);
-    },
-    [setProfile, giftResults, addDeletedGifts, dismissGift],
-  );
+    }
+  }
 
-  const handleDismissNonFavorites = useCallback(
-    (favoriteIds: string[]) => {
-      const removed = giftResults.filter((g) => !favoriteIds.includes(g.id));
-      if (removed.length > 0) addDeletedGifts(removed);
-      dismissNonFavorites(favoriteIds);
-      toast({
-        title: "Cartes nettoyées",
-        description: "Toutes les cartes non favorites ont été supprimées.",
-      });
-    },
-    [giftResults, addDeletedGifts, dismissNonFavorites, toast],
-  );
-
-  const handleRemoveSuggestedTitle = useCallback(
-    (title: string) => {
-      setAlreadySuggestedTitles((prev) => prev.filter((t) => t !== title));
-    },
-    [setAlreadySuggestedTitles],
-  );
-
-  const handleReset = useCallback(() => {
-    clearAll();
-    toast({
-      title: "Réinitialisé",
-      description: "Profil et cadeaux effacés. LocalStorage vidé.",
-    });
-  }, [clearAll, toast]);
-
-  const handleRestoreDeletedGift = useCallback(
-    (giftId: string) => {
-      restoreDeletedGift(giftId);
-      toast({
-        title: "Carte restaurée",
-        description: "La carte a été réinsérée dans la grille.",
-      });
-    },
-    [restoreDeletedGift, toast],
-  );
-
+  const currentFailure = failure?.scope === scope ? failure : undefined;
+  const setProfile: typeof workspace.setProfile = (update) => {
+    if (controller.current || currentFailure) cancelGeneration();
+    workspace.setProfile(update);
+  };
   return {
-    profile,
-    setProfile,
-    giftResults,
-    alreadySuggestedTitles,
-    deletedGifts,
-    isLoading,
-    budgetError,
-    handleGenerateGifts,
-    handleDismissGift,
-    handleDismissNonFavorites,
-    handleRemoveSuggestedTitle,
-    handleRestoreDeletedGift,
-    handleReset,
-    clearAll,
-    isHydrated,
+    ...workspace, setProfile, budgetError, formError, hasPortrait, generate, cancelGeneration, isLoading: activeScope === scope,
+    error: currentFailure?.message, retry: currentFailure ? () => generate(currentFailure.refinement) : undefined,
   };
 }

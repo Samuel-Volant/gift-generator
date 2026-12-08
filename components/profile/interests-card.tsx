@@ -14,11 +14,10 @@ interface InterestsCardProps {
     serieuxFun: number;
     objetExperience: number;
   };
-  selectedModel: string;
-  selectedProvider: Provider;
+  preferredProvider?: Provider;
 }
 
-export function InterestsCard({ interests, onInterestsChange, sliders, selectedModel, selectedProvider }: InterestsCardProps) {
+export function InterestsCard({ interests, onInterestsChange, sliders, preferredProvider }: InterestsCardProps) {
   return (
     <Card className="md:col-span-2 lg:col-span-3">
       <CardHeader>
@@ -30,8 +29,7 @@ export function InterestsCard({ interests, onInterestsChange, sliders, selectedM
           onInterestsChange={onInterestsChange}
           defaultSuggestions={["Lecture", "Musique", "Cinéma", "Gaming", "Voyages"]}
           sliders={sliders}
-          selectedModel={selectedModel}
-          selectedProvider={selectedProvider}
+          preferredProvider={preferredProvider}
         />
       </CardContent>
     </Card>

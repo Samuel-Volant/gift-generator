@@ -31,7 +31,7 @@ export function PsychologyCard({
   return (
     <Card className="md:col-span-2">
       <CardHeader>
-        <CardTitle className="text-lg">Son Vibe</CardTitle>
+        <CardTitle className="text-lg">Ses préférences</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
         <PsychologySlider

@@ -69,8 +69,7 @@ describe("UserProfileSchema", () => {
   });
 
   it("rejects missing required fields", () => {
-    const { age, ...rest } = validProfile;
-    const result = UserProfileSchema.safeParse(rest);
+    const result = UserProfileSchema.safeParse({ ...validProfile, interets: undefined });
     expect(result.success).toBe(false);
   });
 });

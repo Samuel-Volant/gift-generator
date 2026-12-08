@@ -7,12 +7,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { Genre, Relation } from "@/types";
 
 interface IdentityCardProps {
-  age: number;
-  genre: Genre;
-  relation: Relation;
-  onAgeChange: (age: number) => void;
-  onGenreChange: (genre: Genre) => void;
-  onRelationChange: (relation: Relation) => void;
+  age?: number;
+  genre?: Genre;
+  relation?: Relation;
+  onAgeChange: (age?: number) => void;
+  onGenreChange: (genre?: Genre) => void;
+  onRelationChange: (relation?: Relation) => void;
 }
 
 export function IdentityCard({ age, genre, relation, onAgeChange, onGenreChange, onRelationChange }: IdentityCardProps) {
@@ -24,15 +24,17 @@ export function IdentityCard({ age, genre, relation, onAgeChange, onGenreChange,
       <CardContent className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="age">Âge</Label>
-          <Input id="age" type="number" min={0} max={120} value={age} onChange={(e) => onAgeChange(Number(e.target.value))} />
+          <Input id="age" type="number" min={0} max={120} value={age ?? ""}
+            onChange={(e) => onAgeChange(e.target.value === "" ? undefined : e.target.valueAsNumber)} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="genre">Genre</Label>
-          <Select value={genre} onValueChange={(value: string) => onGenreChange(value as Genre)}>
+          <Select value={genre ?? "unspecified"} onValueChange={(value) => onGenreChange(value === "unspecified" ? undefined : value as Genre)}>
             <SelectTrigger id="genre">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="unspecified">Non renseigné</SelectItem>
               <SelectItem value="homme">Homme</SelectItem>
               <SelectItem value="femme">Femme</SelectItem>
               <SelectItem value="non-binaire">Non-binaire</SelectItem>
@@ -42,11 +44,12 @@ export function IdentityCard({ age, genre, relation, onAgeChange, onGenreChange,
         </div>
         <div className="space-y-2">
           <Label htmlFor="relation">Relation</Label>
-          <Select value={relation} onValueChange={(value: string) => onRelationChange(value as Relation)}>
+          <Select value={relation ?? "unspecified"} onValueChange={(value) => onRelationChange(value === "unspecified" ? undefined : value as Relation)}>
             <SelectTrigger id="relation">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="unspecified">Non renseignée</SelectItem>
               <SelectItem value="ami">Ami(e)</SelectItem>
               <SelectItem value="famille">Famille</SelectItem>
               <SelectItem value="collegue">Collègue</SelectItem>

@@ -1,94 +1,44 @@
-import { describe, it, expect } from "vitest";
-import { normalizeGiftIdeasPayload, validateGiftIdeasPayload } from "./validate-gifts";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_PROFILE } from "@/lib/default-profile";
+import { selectGiftIdeas } from "./validate-gifts";
 
-function makeValidGift(overrides: Record<string, unknown> = {}) {
-  return {
-    emoji: "🎁",
-    category: "Tech",
-    title: "Test Gift",
-    reasoning: "• reason",
-    price: "20€",
-    tags_used: ["tag1", "tag2"] as [string, string],
-    archetype: "OBJET DURABLE",
-    ...overrides,
-  };
-}
+const gift = {
+  emoji: "🥾", category: "Randonnée", title: "Sac à collation pliable",
+  reasoning: ["Pratique pour ses pique-niques de randonnée."],
+  price: { min: 12, max: 20 }, tags_used: ["Randonnée"], archetype: "objet",
+  nextStep: "Cherchez un format lavable.", searchQuery: "sac à collation pliable lavable",
+};
+const profile = {
+  ...DEFAULT_PROFILE,
+  interets: [{ id: "1", label: "Randonnée", level: "casual" as const }],
+  blacklist: [{ id: "2", label: "Alcool" }],
+  budgetMax: 25,
+};
 
-describe("normalizeGiftIdeasPayload", () => {
-  it("laisse passer gift_ideas correct", () => {
-    const payload = { gift_ideas: [makeValidGift()] };
-    expect(normalizeGiftIdeasPayload(payload)).toEqual(payload);
+describe("Sélection des idées de cadeau", () => {
+  it("conserve une idée valide parmi des prix incohérents, des exclusions ou des tags inventés", () => {
+    const result = selectGiftIdeas({ gift_ideas: [
+      { ...gift, title: "Boîte isotherme", price: { min: 20, max: 26 } },
+      { ...gift, title: "Sac étanche", price: { min: 20, max: 10 } },
+      { ...gift, title: "Coffret apéritif", nextStep: "Vérifiez la teneur en alcóol." },
+      { ...gift, title: "Thermos", tags_used: ["Café"] },
+      gift,
+      { ...gift, title: "Un sac à collation pliable !" },
+    ] }, profile, []);
+    expect(result).toEqual([gift]);
   });
 
-  it("normalise alias gifts -> gift_ideas", () => {
-    const gifts = [makeValidGift()];
-    expect(normalizeGiftIdeasPayload({ gifts })).toEqual({ gift_ideas: gifts });
+  it("écarte les titres déjà vus malgré la ponctuation et la casse", () => {
+    expect(selectGiftIdeas({ gift_ideas: [gift] }, profile, ["SAC A COLLATION PLIABLE!"])).toEqual([]);
   });
 
-  it("normalise alias giftIdeas -> gift_ideas", () => {
-    const arr = [makeValidGift()];
-    expect(normalizeGiftIdeasPayload({ giftIdeas: arr })).toEqual({ gift_ideas: arr });
+  it("accepte un portrait sans aucun tag saisi", () => {
+    const candidate = { ...gift, tags_used: [] };
+    expect(selectGiftIdeas({ gift_ideas: [candidate] }, DEFAULT_PROFILE, [])).toEqual([candidate]);
   });
 
-  it("normalise alias ideas -> gift_ideas", () => {
-    const arr = [makeValidGift()];
-    expect(normalizeGiftIdeasPayload({ ideas: arr })).toEqual({ gift_ideas: arr });
-  });
-
-  it("normalise array brut -> {gift_ideas: array}", () => {
-    const arr = [makeValidGift()];
-    expect(normalizeGiftIdeasPayload(arr)).toEqual({ gift_ideas: arr });
-  });
-
-  it("ne normalise pas si alias non-array", () => {
-    const payload = { gifts: "not-array" };
-    expect(normalizeGiftIdeasPayload(payload)).toEqual(payload);
-  });
-});
-
-describe("validateGiftIdeasPayload", () => {
-  it("valide un payload correct avec 5 gifts", () => {
-    const gifts = Array.from({ length: 5 }, (_, i) => makeValidGift({ title: `Gift ${i}` }));
-    expect(validateGiftIdeasPayload({ gift_ideas: gifts })).toEqual({ gift_ideas: gifts });
-  });
-
-  it("accepte alias gifts avec 5 gifts", () => {
-    const gifts = Array.from({ length: 5 }, (_, i) => makeValidGift({ title: `Gift ${i}` }));
-    expect(validateGiftIdeasPayload({ gifts })).toEqual({ gift_ideas: gifts });
-  });
-
-  it("accepte array brut avec 5 gifts", () => {
-    const gifts = Array.from({ length: 5 }, (_, i) => makeValidGift({ title: `Gift ${i}` }));
-    expect(validateGiftIdeasPayload(gifts)).toEqual({ gift_ideas: gifts });
-  });
-
-  it("throw si gift_ideas manquant", () => {
-    expect(() => validateGiftIdeasPayload({})).toThrow("Format LLM invalide");
-    expect(() => validateGiftIdeasPayload({ gifts: "bad" })).toThrow("Format LLM invalide");
-  });
-
-  it("throw si gift_ideas n'est pas array de 5", () => {
-    const gifts = [makeValidGift()];
-    expect(() => validateGiftIdeasPayload({ gift_ideas: gifts })).toThrow("Format LLM invalide");
-  });
-
-  it("throw si gift invalide (champ manquant)", () => {
-    const gifts = Array.from({ length: 5 }, () => ({ emoji: "🎁", category: "X" }));
-    expect(() => validateGiftIdeasPayload({ gift_ideas: gifts })).toThrow("Format LLM invalide");
-  });
-
-  it("valide sans tags_used et archetype optionnels", () => {
-    const gifts = Array.from({ length: 5 }, (_, i) => ({
-      emoji: "🎁",
-      category: "Cat",
-      title: `T${i}`,
-      reasoning: "r",
-      price: "10€",
-    }));
-    expect(validateGiftIdeasPayload({ gift_ideas: gifts })).toBeDefined();
-  });
-
-  it("throw si JSON vide", () => {
-    expect(() => validateGiftIdeasPayload(null)).toThrow("Format LLM invalide");
+  it("vérifie la limite affinée et le type réservable", () => {
+    expect(selectGiftIdeas({ gift_ideas: [gift] }, profile, [], 18)).toEqual([]);
+    expect(selectGiftIdeas({ gift_ideas: [gift] }, profile, [], 25, "bookable")).toEqual([]);
   });
 });

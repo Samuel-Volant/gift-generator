@@ -1,0 +1,24 @@
+name: Vérifier la génération en production
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    env:
+      GIFT_EVAL_URL: ${{ vars.GIFT_DEPLOYMENT_URL || github.event.deployment_status.environment_url || 'https://gift-generator-chi.vercel.app' }}
+      GIFT_SMOKE_ONLY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run eval:gifts

@@ -1,185 +1,129 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { Sparkles, Loader2, Gift, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Gift, Loader2, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { GiftCard } from "@/components/gift-card";
 import { GiftCardSkeleton } from "@/components/gifts/gift-card-skeleton";
 import { GiftFilters, isInSelectedRange } from "@/components/gifts/gift-filters";
-import { PromptPreview } from "@/components/gifts/prompt-preview";
 import { SuggestedHistory } from "@/components/gifts/suggested-history";
 import { DeletedGiftsDialog } from "@/components/gifts/deleted-gifts-dialog";
-import type { GiftIdea, UserProfile, DeletedGift } from "@/types";
+import type { DeletedGift, DismissReason, GiftIdea, RefinementMode } from "@/types";
 
 interface GiftResultsProps {
   gifts: GiftIdea[];
-  isLoading: boolean;
-  budgetError: string | null;
   favorites: string[];
-  onToggleFavorite: (giftId: string) => void;
-  onGenerateMore: () => void;
-  onGenerateFirst: () => void;
-  onDismiss: (giftId: string, blacklistTag?: string) => void;
-  onDismissNonFavorites?: (favoriteIds: string[]) => void;
-  onRemoveSuggestedTitle?: (title: string) => void;
-  onRestoreDeletedGift?: (giftId: string) => void;
-  profile: UserProfile;
   alreadySuggestedTitles: string[];
-  deletedGifts?: DeletedGift[];
+  deletedGifts: DeletedGift[];
+  isLoading: boolean;
+  canGenerate: boolean;
+  formError?: string | null;
+  hasPortrait: boolean;
+  error?: string;
+  onRetry?: () => void;
+  onGenerate: () => void;
+  onRefine: (gift: GiftIdea, mode: RefinementMode) => void;
+  onToggleFavorite: (id: string) => void;
+  onDismiss: (id: string, reason: DismissReason) => void;
+  onDismissNonFavorites: () => void;
+  onRemoveSuggestedTitle: (title: string) => void;
+  onRestoreDeletedGift: (id: string) => void;
 }
 
-export function GiftResults({ gifts, isLoading, budgetError, favorites, onToggleFavorite, onGenerateMore, onGenerateFirst, onDismiss, onDismissNonFavorites, onRemoveSuggestedTitle, onRestoreDeletedGift, profile, alreadySuggestedTitles, deletedGifts = [] }: GiftResultsProps) {
-  const [selectedArchetypes, setSelectedArchetypes] = useState<string[]>([]);
-  const [selectedPriceRanges, setSelectedPriceRanges] = useState<string[]>([]);
-  const [showDeleteNonFavoritesDialog, setShowDeleteNonFavoritesDialog] = useState(false);
+function toggle(items: string[], value: string) {
+  return items.includes(value) ? items.filter((item) => item !== value) : [...items, value];
+}
 
-  const hasNonFavorites = useMemo(() => gifts.some((g) => !favorites.includes(g.id)), [gifts, favorites]);
+export function GiftResults({
+  gifts, favorites, alreadySuggestedTitles, deletedGifts, isLoading, canGenerate, formError, hasPortrait,
+  error, onRetry, onGenerate, onRefine, onToggleFavorite, onDismiss, onDismissNonFavorites,
+  onRemoveSuggestedTitle, onRestoreDeletedGift,
+}: GiftResultsProps) {
+  const [types, setTypes] = useState<string[]>([]);
+  const [ranges, setRanges] = useState<string[]>([]);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
 
-  const handleArchetypeToggle = (archetype: string) => {
-    setSelectedArchetypes((prev) =>
-      prev.includes(archetype) ? prev.filter((a) => a !== archetype) : [...prev, archetype],
-    );
-  };
+  const activeTypes = types.filter((type) => gifts.some(({ archetype }) => archetype === type));
+  const activeRanges = ranges.filter((range) => gifts.some(({ price }) => isInSelectedRange(price, [range])));
+  const filtered = gifts.filter((gift) =>
+    (!favoritesOnly || favorites.includes(gift.id)) &&
+    (activeTypes.length === 0 || activeTypes.includes(gift.archetype)) &&
+    isInSelectedRange(gift.price, activeRanges));
 
-  const handlePriceRangeToggle = (range: string) => {
-    setSelectedPriceRanges((prev) =>
-      prev.includes(range) ? prev.filter((r) => r !== range) : [...prev, range],
-    );
-  };
-
-  const filteredGifts = useMemo(() => {
-    if (selectedArchetypes.length === 0 && selectedPriceRanges.length === 0) return gifts;
-    return gifts.filter((g) => {
-      const archetypeMatch = selectedArchetypes.length === 0 || (g.archetype && selectedArchetypes.includes(g.archetype));
-      const priceMatch = isInSelectedRange(g.price, selectedPriceRanges);
-      return archetypeMatch && priceMatch;
-    });
-  }, [gifts, selectedArchetypes, selectedPriceRanges]);
-
-  if (gifts.length > 0 || isLoading) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-balance">Idées Cadeaux Personnalisées</h2>
-          <div className="flex items-center gap-2">
-            <PromptPreview profile={profile} alreadySuggestedTitles={alreadySuggestedTitles} deletedGifts={deletedGifts} />
-            <SuggestedHistory titles={alreadySuggestedTitles} onRemoveTitle={(t) => onRemoveSuggestedTitle?.(t)} />
-            <DeletedGiftsDialog gifts={deletedGifts} onRestore={(id) => onRestoreDeletedGift?.(id)} />
-            {gifts.length > 0 && hasNonFavorites && (
-              <Button
-                onClick={() => setShowDeleteNonFavoritesDialog(true)}
-                disabled={isLoading}
-                variant="outline"
-                className="gap-2 bg-transparent text-muted-foreground hover:text-destructive"
-                aria-label="Supprimer les cartes non favorites"
-              >
-                <Trash2 className="h-4 w-4" />
-                Nettoyer non-favorites
-              </Button>
-            )}
-            {gifts.length > 0 && (
-              <Button onClick={onGenerateMore} disabled={isLoading || !!budgetError} variant="outline" className="gap-2 bg-transparent">
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Génération...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Voir Plus d&apos;Idées
-                  </>
-                )}
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {gifts.length > 0 && (
-          <GiftFilters
-            gifts={gifts}
-            selectedArchetypes={selectedArchetypes}
-            selectedPriceRanges={selectedPriceRanges}
-            onArchetypeToggle={handleArchetypeToggle}
-            onPriceRangeToggle={handlePriceRangeToggle}
-          />
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          {filteredGifts.map((gift) => (
-            <GiftCard
-              key={gift.id}
-              gift={gift}
-              isFavorite={favorites.includes(gift.id)}
-              onToggleFavorite={onToggleFavorite}
-              onDismiss={onDismiss}
-            />
-          ))}
-          {isLoading &&
-            Array.from({ length: 5 }).map((_, i) => <GiftCardSkeleton key={`skeleton-${i}`} />)}
-        </div>
-
-        <Dialog open={showDeleteNonFavoritesDialog} onOpenChange={setShowDeleteNonFavoritesDialog}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Supprimer les cartes non favorites ?</DialogTitle>
-              <DialogDescription>
-                Cette action va supprimer toutes les idées cadeaux qui ne sont pas enregistrées dans vos favoris. Continuer ?
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setShowDeleteNonFavoritesDialog(false)}>
-                Annuler
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  setShowDeleteNonFavoritesDialog(false);
-                  onDismissNonFavorites?.(favorites);
-                }}
-              >
-                Supprimer
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
-    );
+  function refine(gift: GiftIdea, mode: RefinementMode) {
+    setFavoritesOnly(false);
+    setTypes([]);
+    setRanges([]);
+    onRefine(gift, mode);
   }
 
   return (
-    <Card className="border-2 border-primary/20 bg-gradient-to-br from-primary/5 to-background">
-      <CardContent className="py-12 text-center space-y-4">
-        <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center">
-          <Gift className="h-8 w-8 text-primary-foreground" />
-        </div>
-        <h3 className="text-xl font-semibold text-balance">Prêt à trouver le cadeau parfait ?</h3>
-        <p className="text-muted-foreground max-w-md mx-auto text-pretty">
-          Cliquez sur le bouton ci-dessous et laissez notre IA analyser ce profil pour vous proposer des idées de cadeaux personnalisées.
-        </p>
-        <Button onClick={onGenerateFirst} size="lg" disabled={isLoading || !!budgetError} className="gap-2 mt-4">
-          <>
-            <Sparkles className="h-5 w-5" />
-            Générer mes Idées Cadeaux
-          </>
-        </Button>
-        <div className="pt-2">
-          <PromptPreview profile={profile} alreadySuggestedTitles={alreadySuggestedTitles} deletedGifts={deletedGifts} />
-          <div className="mt-2 flex justify-center gap-2">
-            <SuggestedHistory titles={alreadySuggestedTitles} onRemoveTitle={(t) => onRemoveSuggestedTitle?.(t)} />
-            <DeletedGiftsDialog gifts={deletedGifts} onRestore={(id) => onRestoreDeletedGift?.(id)} />
+    <section aria-labelledby="gift-results-heading" className="space-y-5">
+      <Card>
+        <CardContent className="flex flex-col gap-4 py-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 id="gift-results-heading" className="flex items-center gap-2 text-xl font-semibold">
+                <Gift className="h-5 w-5" /> Des pistes à partir de votre portrait
+              </h2>
+              {!hasPortrait && <p className="text-sm text-muted-foreground">Ajoutez au moins un intérêt ou un détail sur la personne.</p>}
+            </div>
+            <Button onClick={onGenerate} disabled={!canGenerate || isLoading}>
+              {isLoading ? <Loader2 className="animate-spin" /> : <Sparkles />}
+              {isLoading ? "Recherche d’idées…" : alreadySuggestedTitles.length ? "Explorer d’autres idées" : "Explorer des idées"}
+            </Button>
           </div>
-        </div>
-      </CardContent>
-    </Card>
+          {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+          {error && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+              <p>{error}</p>
+              {onRetry && <Button variant="outline" size="sm" disabled={!canGenerate || isLoading} onClick={onRetry}>Réessayer</Button>}
+            </div>
+          )}
+          {(alreadySuggestedTitles.length > 0 || deletedGifts.length > 0) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <SuggestedHistory titles={alreadySuggestedTitles} onRemoveTitle={onRemoveSuggestedTitle} />
+              <DeletedGiftsDialog gifts={deletedGifts} onRestore={onRestoreDeletedGift} />
+              {gifts.some(({ id }) => !favorites.includes(id)) && (
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button disabled={isLoading} variant="ghost" size="sm"><Trash2 /> Écarter les non-favoris</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Écarter les idées non favorites ?</DialogTitle>
+                      <DialogDescription>Vous pourrez les retrouver dans les idées écartées.</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                      <DialogClose asChild><Button variant="outline">Annuler</Button></DialogClose>
+                      <DialogClose asChild><Button onClick={onDismissNonFavorites}>Écarter</Button></DialogClose>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {gifts.length > 0 && (
+        <GiftFilters gifts={gifts} selectedArchetypes={activeTypes} selectedPriceRanges={activeRanges}
+          onArchetypeToggle={(type) => setTypes(toggle(activeTypes, type))}
+          onPriceRangeToggle={(range) => setRanges(toggle(activeRanges, range))}
+          favoritesOnly={favoritesOnly} onFavoritesToggle={() => setFavoritesOnly(!favoritesOnly)} />
+      )}
+      {!isLoading && gifts.length > 0 && filtered.length === 0 && (
+        <p className="text-sm text-muted-foreground">Aucune idée ne correspond aux filtres sélectionnés.</p>
+      )}
+      <div aria-busy={isLoading} className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {filtered.map((gift) => (
+          <GiftCard key={gift.id} gift={gift} isFavorite={favorites.includes(gift.id)} onToggleFavorite={onToggleFavorite}
+            onDismiss={onDismiss} onRefine={refine} canGenerate={canGenerate && !isLoading} />
+        ))}
+        {isLoading && [0, 1, 2].map((index) => <GiftCardSkeleton key={index} />)}
+      </div>
+    </section>
   );
 }

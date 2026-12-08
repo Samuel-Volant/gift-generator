@@ -15,20 +15,6 @@ export const TAG_SUGGESTION_JSON_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-// Google SchemaType equivalent
-import { SchemaType, type Schema } from "@google/generative-ai";
-
-export const TAG_SUGGESTION_GOOGLE_SCHEMA: Schema = {
-  type: SchemaType.OBJECT,
-  properties: {
-    suggested_tags: {
-      type: SchemaType.ARRAY,
-      items: { type: SchemaType.STRING },
-    },
-  },
-  required: ["suggested_tags"],
-};
-
 export interface TagSuggestionPromptParams {
   tagLabels: string[];
   ignoredLabels: string[];
